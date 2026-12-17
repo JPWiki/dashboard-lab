@@ -45,6 +45,7 @@ select,input[type=text],input[type=number],input[type=date],input[type=search],t
 .fc .fb{display:flex;gap:4px}.fc .fb>*{flex:1}
 .fc button.pick{width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px}
 .fc.act{border-color:var(--act);background:#f1f6ff}
+.fc.neg.act{border-color:#d9822b;background:#fff7ec}.fc .ft button.negon{background:#d9822b;color:#fff;border-radius:6px}
 .fc input{width:100%}
 /* tabs */
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
@@ -127,6 +128,12 @@ tr:hover td{background:#f7faff}
 .hsec{margin-bottom:14px}.hsec h3{margin:0 0 8px;color:var(--accent)}.hsec h4{margin:14px 0 4px;color:var(--mute)}
 .hsec li{margin:4px 0}.ht{width:100%;border-collapse:collapse;font-size:13px}.ht td{border-top:1px solid var(--line);padding:5px 8px;vertical-align:top}.ht .mut{color:var(--mute)}
 @media (max-width:900px){.help{grid-template-columns:1fr}.htoc{position:static;flex-direction:row;flex-wrap:wrap}}
+.hd{width:100%;border-collapse:collapse}.hd th,.hd td{border-top:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}.hd select{width:100%}
+.drillable{cursor:pointer}.drillable:hover{box-shadow:0 0 0 2px #cfe0ff}
+#pvtable td[data-dr]{cursor:pointer}#pvtable td[data-dr]:hover{outline:2px solid var(--act);outline-offset:-2px}
+.drill{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end}.drill .dback{position:absolute;inset:0;background:rgba(16,32,46,.35)}
+.drill .dpanel{position:relative;width:min(1150px,96vw);height:100%;background:#fff;padding:14px 18px;overflow:auto;box-shadow:-8px 0 30px rgba(16,32,46,.25)}
+body.drilling{overflow:hidden}
 .dstrip{padding-bottom:8px;border-bottom:1px solid var(--line)}
 .dchip{border-radius:999px;padding:5px 14px;font-weight:600;color:var(--mute)}
 .dchip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -158,6 +165,34 @@ tr:hover td{background:#f7faff}
 .kpi .meter{height:6px;background:var(--soft);border-radius:4px;margin-top:12px;overflow:hidden}.kpi .meter i{display:block;height:100%;background:var(--act)}
 footer{margin-top:18px;color:var(--mute);font-size:12px}
 body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;background:rgba(15,61,115,.82);color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;z-index:60}
+
+/* ---- read-only viewer ---- */
+.fld{display:block;font-size:13px;font-weight:600}.fld input,.fld select{display:block;margin-top:3px;font-weight:400}
+.vwonly{display:none}
+body.viewer .vwonly{display:inline}body.viewer .edonly{display:none}
+body.viewer .tools>*:not(#dsum):not(#printBtn){display:none!important}
+body.viewer #tabs button[data-t=def],body.viewer #tabs button[data-t=help]{display:none}
+body.viewer #addFilter,body.viewer #suggest,body.viewer #removeFilters{display:none}
+body.viewer .fc .ft button[title="Filter settings"],body.viewer .fc .ft button[title="Remove filter"]{display:none}
+body.viewer #dstrip>button:not(.dchip){display:none}
+body.viewer #tab-dash>.hint{display:none}
+body.viewer .pane>.bar button,body.viewer .slots,body.viewer .wcfg,body.viewer .wh button{display:none!important}
+body.viewer .dname,body.viewer .wt{pointer-events:none;border-color:transparent;background:transparent}
+body.viewer .pvwrap{display:block}body.viewer .pvwrap aside,body.viewer #zones,body.viewer #pvopts .mode{display:none}
+body.viewer #dtable select{display:none}
+.vbanner{background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
+#printhdr{display:none}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  body{background:#fff}.wrap{max-width:none;padding:0}
+  header,#status,#filterbar,#tabs,#dstrip,footer,.vbanner,#tab-dash>.hint,.pane>.bar button,.slots,.wcfg,.wh button,#empty,.drill{display:none!important}
+  #printhdr{display:block;margin:0 0 8px;font-size:12px;color:#333;border-bottom:1px solid #999;padding-bottom:6px}
+  #printhdr b.t{font-size:16px;display:block}
+  .wd,.card,.kpi{break-inside:avoid;box-shadow:none}
+  .tw{max-height:none!important;overflow:visible!important}
+  .dname,.wt{border:none!important;background:transparent!important}
+  .panes.two{display:grid}
+}
 </style>
 </head>
 <body>
@@ -173,15 +208,22 @@ body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;backgroun
       <span class="seg" id="modeSeg"><button data-v="replace" class="on" title="Discard current data and load the new file">Replace</button><button data-v="append" title="Add the new rows to the current data">Append</button></span>
     </span>
     <label id="dedupWrap" class="mode" hidden><input type="checkbox" id="dedup" checked> skip duplicate rows</label>
+    <label id="strictWrap" class="mode" hidden title="Reject any file whose column headers differ from the loaded data (case and spacing are always ignored)"><input type="checkbox" id="strict"> strict headers</label>
     <input type="file" id="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt,.tsv" hidden>
     <button class="primary" id="upload">&#8679; Upload Excel / CSV</button>
     <button id="sample">Load sample</button>
     <button id="helpBtn" title="How to use this tool">? Help</button>
-    <button id="cfgSave" title="Download filters, widgets and pivot setup as a file">Save layout</button>
-    <button id="cfgLoad" title="Re-apply a saved layout">Load layout</button>
+    <button id="cfgSave" title="Download filters, dashboards, calculated fields, KPIs and pivot setup as a file. Contains NO data.">Save layout (no data)</button>
+    <button id="cfgLoad" title="Re-apply a saved layout file">Load layout</button>
+    <button id="tplBtn" title="Named layouts kept in this browser. They contain NO data.">Templates</button>
+    <label id="rememberWrap" class="mode" title="Off by default. When on, the loaded data and your layout are kept in this browser's own storage on this computer, so they are still here after a refresh. Nothing is uploaded."><input type="checkbox" id="remember"> Remember data in this browser <span class="hint">(stays on this device)</span></label>
+    <button id="clearSaved" class="sm ghost" title="Delete the data and layout this browser has remembered">Clear saved data</button>
+    <button id="exportBtn" class="primary" title="Download a self-contained read-only viewer of your dashboards. It CONTAINS your data.">Export final HTML</button>
+    <button id="printBtn" title="Print or save the current dashboard (or the compared pair) as PDF">Print / PDF</button>
     <input type="file" id="cfgFile" accept=".json" hidden>
   </div>
 </header>
+<div id="printhdr"></div>
 <div id="status" role="status"></div>
 
 <section class="card" id="filterbar" hidden>
@@ -246,7 +288,7 @@ body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;backgroun
   <div class="tw" id="dtable"></div>
   <div class="hint" style="margin-top:6px">If a column was detected wrongly (e.g. a code read as a number), change its type in the header drop-down.</div>
 </div>
-<footer>Data stays on your computer &mdash; nothing is uploaded. Date columns automatically get Year / Quarter / Month helper fields.</footer>
+<footer><span class="edonly">Data stays on your computer &mdash; nothing is uploaded. Date columns automatically get Year / Quarter / Month helper fields.<br><b>Layout files and templates contain no data.</b> <b>Export final HTML</b> does contain your data &mdash; share it only through approved channels.</span><span class="vwonly">This file contains data. Share it only through approved channels, and do not commit it to a public repo.</span></footer>
 </div>
 
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -277,6 +319,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 <script>
 (function(){
 "use strict";
+var SRC=document.documentElement.outerHTML;
 /* ============ utilities ============ */
 var $=function(id){return document.getElementById(id)};
 function h(tag,attrs,kids){var e=document.createElement(tag);if(attrs)for(var k in attrs){var v=attrs[k];if(v===false||v==null)continue;if(k==="class")e.className=v;else if(k==="text")e.textContent=v;else if(k==="html")e.innerHTML=v;else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,"");else e.setAttribute(k,v)}
@@ -295,7 +338,8 @@ var PAL=["#2f6fdb","#16a085","#e67e22","#8e44ad","#c0392b","#34495e","#f1c40f","
 /* ============ state ============ */
 var RAW=[],COLN=[],COLS=[],DATA=[],FILES=[],TYPEOV={},FILT=[],MODE="replace",FIELD={},DC={};
 var FILTERS=[],TAB="dash",UID=1,CH={};
-var PV={rows:[],cols:[],vals:[],collapsed:new Set(),show:"val",sort:"label",dec:"auto",totals:true};
+var VIEWER=false;
+var PV={rows:[],cols:[],vals:[],collapsed:new Set(),show:"val",sort:"label",dec:"auto",totRows:true,totCols:true,heat:false};
 var DT={q:"",sortCol:null,sortDir:1,page:0};
 
 /* ============ type detection ============ */
@@ -397,24 +441,100 @@ function merge(rows,mode,fname){
   FILES.push({name:fname,rows:rows.length,mode:mode,skipped:skipped});
   return skipped;
 }
+
+/* ---- append: header validation ---- */
+var META_COLS={"Source File":1,"Sheet":1};
+function normH(s){return String(s).trim().replace(/\s+/g," ").toLowerCase()}
+function lax(s){return String(s).toLowerCase().replace(/[^a-z0-9]/g,"")}
+function levD(a,b){var m=a.length,n=b.length,p=[],i,j;if(!m)return n;if(!n)return m;for(j=0;j<=n;j++)p[j]=j;for(i=1;i<=m;i++){var prev=p[0];p[0]=i;for(j=1;j<=n;j++){var tmp=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,prev+(a.charAt(i-1)===b.charAt(j-1)?0:1));prev=tmp}}return p[n]}
+function tokSort(s){return String(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).sort().join(" ")}
+function nameSim(a,b){
+  var x=lax(a),y=lax(b);if(!x||!y)return 0;if(x===y)return 1;
+  if(tokSort(a)===tokSort(b))return .95;
+  var s=1-levD(x,y)/Math.max(x.length,y.length);
+  if(x.length>=4&&y.length>=4&&(x.indexOf(y)>=0||y.indexOf(x)>=0))s=Math.max(s,.7);
+  return s;
+}
+function remapRows(rows,keyMap){
+  return rows.map(function(r){var o={};for(var k in r){if(META_COLS[k]){o[k]=r[k];continue}var t=keyMap[k];if(t===null||t===undefined)continue;o[t]=r[k]}return o});
+}
+function headerDialog(fname,extra,missing,suggest,nMatched){
+  return new Promise(function(res){
+    var sels={};
+    var opts=function(k){var o=[["\u0001keep","Keep as a new column"],["\u0001drop","Do not import this column"]];missing.forEach(function(m){o.push([m,"Map to existing: "+m])});return o};
+    var tbl=h("table",{class:"hd"},[h("thead",{},[h("tr",{},[h("th",{text:"Column in the new file"}),h("th",{text:"Treat it as"})])])]),tb=h("tbody");
+    extra.forEach(function(k){var s=sel(opts(k),suggest[k]||"\u0001keep",function(){});sels[k]=s;
+      tb.appendChild(h("tr",{},[h("td",{},[h("b",{text:k}),suggest[k]?h("div",{class:"hint",text:"Looks like: "+suggest[k]}):null]),h("td",{},[s])]))});
+    if(!extra.length)tb.appendChild(h("tr",{},[h("td",{colspan:2,class:"hint",text:"(no extra columns)"})]));
+    tbl.appendChild(tb);
+    var warn=h("div",{class:"hint",style:"color:var(--over);min-height:18px"});
+    var done=function(v){document.body.removeChild(m);res(v)};
+    var m=h("div",{class:"modal"},[h("div",{class:"box"},[
+      h("h3",{text:"The columns in \u201c"+fname+"\u201d do not match the loaded data",style:"margin:0 0 6px"}),
+      h("div",{class:"hint",text:nMatched+" column(s) match. "+extra.length+" only in the new file, "+missing.length+" only in the loaded data."}),
+      h("h4",{text:"Only in the new file",style:"margin:12px 0 4px"}),tbl,
+      h("h4",{text:"Only in the loaded data (will be blank for the new rows unless mapped)",style:"margin:12px 0 4px"}),
+      h("div",{},missing.length?missing.map(function(c){return h("span",{class:"chip",style:"margin:2px",text:c})}):[h("span",{class:"hint",text:"(none)"})]),
+      warn,
+      h("div",{class:"bar",style:"margin-top:12px"},[
+        h("button",{class:"primary",text:"Apply mappings & append",onclick:function(){
+          var map={},used={},bad=null;
+          extra.forEach(function(k){var v=sels[k].value;if(v==="\u0001keep")map[k]=k;else if(v==="\u0001drop")map[k]=null;else{if(used[v])bad=v;used[v]=1;map[k]=v}});
+          if(bad){warn.textContent="Two columns are mapped to \u201c"+bad+"\u201d. Map each existing column only once.";return}
+          done({action:"apply",map:map})}}),
+        h("button",{text:"Append anyway (blank where missing)",onclick:function(){var map={};extra.forEach(function(k){map[k]=k});done({action:"anyway",map:map})}}),
+        h("button",{text:"Reject this file",onclick:function(){done({action:"reject"})}})])])]);
+    document.body.appendChild(m);
+  });
+}
+async function reconcile(rows,fname){
+  var exist=COLN.filter(function(c){return !META_COLS[c]}),exMap=new Map(),inc=[],seen=new Set();
+  exist.forEach(function(c){exMap.set(normH(c),c)});
+  rows.forEach(function(r){for(var k in r)if(!META_COLS[k]&&!seen.has(k)){seen.add(k);inc.push(k)}});
+  var map={},silent=[],extra=[],taken={};
+  inc.forEach(function(k){var n=normH(k),e=exMap.get(n);if(e&&!taken[e]){taken[e]=1;map[k]=e;if(e!==k)silent.push(k+" \u2192 "+e)}else extra.push(k)});
+  var missing=exist.filter(function(c){return !taken[c]}),matched=inc.length-extra.length;
+  if(!extra.length&&!missing.length)return {rows:silent.length?remapRows(rows,map):rows,notes:silent.length?["mapped "+silent.length+" header(s) that differed only in case/spacing ("+silent.slice(0,4).join(", ")+(silent.length>4?", \u2026":"")+")"]:[]};
+  var detail=(missing.length?"missing: "+missing.join(", "):"")+(missing.length&&extra.length?" \u00b7 ":"")+(extra.length?"extra: "+extra.join(", "):"");
+  if($("strict").checked)return {reject:"strict header check failed ("+detail+")"};
+  var suggest={},usedS={};
+  extra.map(function(k){var best=null,bs=0;missing.forEach(function(m){var s=nameSim(k,m);if(s>bs){bs=s;best=m}});return {k:k,best:best,s:bs}}).sort(function(a,b){return b.s-a.s}).forEach(function(x){if(x.best&&x.s>=.6&&!usedS[x.best]){suggest[x.k]=x.best;usedS[x.best]=1}});
+  var ans=await headerDialog(fname,extra,missing,suggest,matched);
+  if(ans.action==="reject")return {reject:"rejected by you ("+detail+")"};
+  extra.forEach(function(k){map[k]=ans.map[k]});
+  var notes=[];if(silent.length)notes.push("mapped "+silent.length+" header(s) that differed only in case/spacing");
+  var mapped=extra.filter(function(k){return ans.map[k]&&ans.map[k]!==k}),kept=extra.filter(function(k){return ans.map[k]===k}),dropped=extra.filter(function(k){return ans.map[k]===null});
+  if(mapped.length)notes.push("mapped "+mapped.map(function(k){return k+" \u2192 "+ans.map[k]}).join(", "));
+  if(kept.length)notes.push("added new column(s) "+kept.join(", "));
+  if(dropped.length)notes.push("ignored "+dropped.join(", "));
+  var still=missing.filter(function(c){return !mapped.some(function(k){return ans.map[k]===c})});
+  if(still.length)notes.push("blank for "+still.join(", "));
+  return {rows:remapRows(rows,map),notes:notes};
+}
 async function handleFiles(files){
+  if(VIEWER)return;
   files=Array.from(files);if(!files.length)return;
-  var info=[],first=true,added=0,skipped=0,prev=RAW.length;
-  try{
-    for(var i=0;i<files.length;i++){
+  var info=[],first=true,added=0,skipped=0,prev=RAW.length,notes=[],rejected=[],hadData=RAW.length>0;
+  for(var i=0;i<files.length;i++){
+    try{
       var rows=await readOne(files[i]);
-      var mode=(first&&MODE==="replace")?"replace":"append";first=false;
+      var mode=(first&&MODE==="replace")?"replace":"append";
+      if(mode==="append"&&RAW.length){var rc=await reconcile(rows,files[i].name);if(rc.reject){rejected.push(files[i].name+" \u2013 "+rc.reject);continue}rows=rc.rows;rc.notes.forEach(function(n){notes.push(files[i].name+": "+n)})}
+      first=false;
       var sk=merge(rows,mode,files[i].name);skipped+=sk;added+=rows.length-sk;info.push(files[i].name);
-    }
-  }catch(err){status("<b>Could not load file:</b> "+esc(err.message||err),"err");return}
+    }catch(err){rejected.push(files[i].name+" \u2013 could not load: "+(err.message||err))}
+  }
+  var rej=rejected.length?" &middot; <b style='color:var(--over)'>Rejected:</b> "+rejected.map(esc).join("; "):"";
+  if(!info.length){status("<b>Nothing was loaded.</b>"+rej+(hadData?" The existing data is unchanged.":""),"err");return}
   finishIngest();
-  var replaced=MODE==="replace";
-  status("<b>"+(replaced?"Loaded ":"Appended ")+esc(info.join(", "))+"</b> &middot; "+nfI.format(added)+" row(s) "+(replaced?"loaded":"added")+(skipped?" &middot; "+skipped+" duplicate row(s) skipped":"")+" &middot; total now "+nfI.format(RAW.length)+" rows &times; "+COLN.length+" columns"+(replaced?"":" (previously "+nfI.format(prev)+")"),"ok");
+  var replaced=MODE==="replace"&&!hadData||MODE==="replace";
+  status("<b>"+(replaced?"Loaded ":"Appended ")+esc(info.join(", "))+"</b> &middot; "+nfI.format(added)+" row(s) "+(replaced?"loaded":"added")+(skipped?" &middot; "+skipped+" duplicate row(s) skipped":"")+" &middot; total now "+nfI.format(RAW.length)+" rows &times; "+COLN.length+" columns"+(replaced?"":" (previously "+nfI.format(prev)+")")+(notes.length?" &middot; "+notes.map(esc).join("; "):"")+rej,rejected.length?"err":"ok");
 }
 function loadRowsDirect(rows,name){var sk=merge(rows,MODE==="replace"?"replace":"append",name);finishIngest();status("<b>"+(MODE==="replace"?"Loaded":"Appended")+" sample data</b> &middot; "+(sk?nfI.format(sk)+" duplicate row(s) skipped &middot; ":"")+"now "+nfI.format(RAW.length)+" rows","ok")}
 function finishIngest(){
-  var firstLoad=!DATA.length&&!FILTERS.length;
+  var firstLoad=!DATA.length&&!FILTERS.length,pend=PENDING;PENDING=null;
   retype();sanitize();
+  if(pend&&!RESTORING){var miss=layoutRefs(pend).filter(function(n){return !FIELD[n]});if(miss.length)setTimeout(function(){status("<b>Your last layout was applied</b>"+missingText({missing:miss,total:layoutRefs(pend).length}),"err")},0)}
   if(!KPIS.length&&firstLoad)KPIS=suggestKpis();
   if(!FILTERS.length&&firstLoad)suggestFilters(true);
   if(!DASH.length)newDash("exec");
@@ -423,10 +543,12 @@ function finishIngest(){
   DT.page=0;if(TAB==="help")TAB="dash";showTab(TAB);applyAll();
   var up=FILES.map(function(f){return f.name}).filter(function(v,i,a){return a.indexOf(v)===i});
   $("dsum").textContent=nfI.format(RAW.length)+" rows \u00b7 "+COLN.length+" cols \u00b7 "+up.length+" file"+(up.length>1?"s":"");$("dsum").className="badge live";$("dsum").title=up.join(", ");
+  AUTO_OFF=false;persistSoon();
 }
 function sanitize(){
   FILTERS=FILTERS.filter(function(f){return FIELD[f.field]});
-  FILTERS.forEach(function(f){fixKind(f);if(f.kind==="list"&&f.auto&&f.sel){var d=distinct(f.field),ns=new Set();f.sel.forEach(function(v){if(d.has(v))ns.add(v)});f.sel=ns.size?ns:null}});
+  FILTERS.forEach(function(f){fixKind(f);if(f.kind==="list"&&f.auto&&f.sel){var d=distinct(f.field),ns=new Set();f.sel.forEach(function(v){if(d.has(v))ns.add(v)});f.sel=ns.size?ns:null}
+    if(f.off){f.off=new Set(Array.from(f.off).filter(function(v){return f.sel&&f.sel.has(v)}));if(!f.off.size)f.off=null}if(f.pats&&!Array.isArray(f.pats))f.pats=null});
   sanitizeDash();
   PV.rows=PV.rows.filter(function(f){return FIELD[f]});PV.cols=PV.cols.filter(function(f){return FIELD[f]});
   PV.vals=PV.vals.filter(function(v){return v.field==="*"||FIELD[v.field]});PV.collapsed=new Set();
@@ -436,7 +558,7 @@ function sanitize(){
 /* ============ filters ============ */
 function kindsFor(t){return t==="num"?[["range","Range (min / max)"],["list","List of values"]]:t==="date"?[["daterange","Date range"],["list","List of values"]]:[["list","List of values"],["contains","Text contains"]]}
 function fixKind(f){var ok=kindsFor(tf(f.field)).map(function(k){return k[0]});if(ok.indexOf(f.kind)<0)f.kind=ok[0]}
-function newFilter(field){var f={id:UID++,field:field,kind:"list",auto:true,manual:"",sel:null,min:null,max:null,from:"",to:"",q:""};f.kind=kindsFor(tf(field))[0][0];return f}
+function newFilter(field){var f={id:UID++,field:field,kind:"list",auto:true,manual:"",sel:null,off:null,neg:false,pats:null,min:null,max:null,from:"",to:"",q:""};f.kind=kindsFor(tf(field))[0][0];return f}
 function addFilter(field){FILTERS.push(newFilter(field));renderFilters();applyAll()}
 function suggestFilters(silent){
   var have=new Set(FILTERS.map(function(f){return f.field})),n=0;
@@ -444,17 +566,40 @@ function suggestFilters(silent){
   cats().filter(function(c){return !c.derived&&!isIdLike(c)&&c.name!=="Source File"&&c.name!=="Sheet"&&distinct(c.name).size<=25}).sort(function(a,b){return distinct(a.name).size-distinct(b.name).size}).slice(0,5).forEach(function(c){if(!have.has(c.name)){FILTERS.push(newFilter(c.name));n++}});
   if(!silent){renderFilters();applyAll();status(n?"Added "+n+" suggested filter(s).":"No further suggestions - use + Add filter to choose any field.","ok")}
 }
+function globFn(p){
+  p=p.toLowerCase();
+  if(p.indexOf("*")<0)return function(s){return s.toLowerCase().indexOf(p)>=0};
+  var rx=new RegExp("^"+p.split("*").map(function(x){return x.replace(/[.+?^${}()|[\]\\]/g,"\\$&")}).join(".*")+"$","i");
+  return function(s){return rx.test(s)};
+}
+function parsePats(q,prev){
+  var was={};(prev||[]).forEach(function(x){was[x.p]=x.on});
+  return String(q||"").split(";").map(function(s){return s.trim()}).filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i}).map(function(p){return {p:p,on:was[p]===undefined?true:was[p]}});
+}
+function setPats(f,text){f.q=text;f.pats=parsePats(text,f.pats)}
+function prepFilters(){
+  FILTERS.forEach(function(f){
+    f._eff=null;f._rx=null;
+    if(f.kind==="list"&&f.sel&&f.sel.size){var e=new Set();f.sel.forEach(function(v){if(!(f.off&&f.off.has(v)))e.add(v)});f._eff=e.size?e:null}
+    else if(f.kind==="contains"){if(!f.pats)f.pats=parsePats(f.q);var on=f.pats.filter(function(x){return x.on});f._rx=on.length?on.map(function(x){return globFn(x.p)}):null}
+  });
+}
 function passes(r){
   for(var i=0;i<FILTERS.length;i++){var f=FILTERS[i],v=r[f.field];
     switch(f.kind){
-      case "list":if(f.sel&&f.sel.size&&!f.sel.has(gk(v)))return false;break;
+      case "list":if(f._eff){var inn=f._eff.has(gk(v));if(f.neg?inn:!inn)return false}break;
       case "range":if(f.min!==null&&(v===null||v<f.min))return false;if(f.max!==null&&(v===null||v>f.max))return false;break;
       case "daterange":if(f.from&&(!v||iso(v)<f.from))return false;if(f.to&&(!v||iso(v)>f.to))return false;break;
-      case "contains":if(f.q&&String(v==null?"":v).toLowerCase().indexOf(f.q.toLowerCase())<0)return false;break;
+      case "contains":if(f._rx){var s=String(v==null?"":(v instanceof Date?iso(v):v)),hit=false;for(var k=0;k<f._rx.length;k++){if(f._rx[k](s)){hit=true;break}}if(f.neg?hit:!hit)return false}break;
     }}
   return true;
 }
-function filterActive(f){return (f.kind==="list"&&f.sel&&f.sel.size)||(f.kind==="range"&&(f.min!==null||f.max!==null))||(f.kind==="daterange"&&(f.from||f.to))||(f.kind==="contains"&&f.q)}
+function runFilters(){prepFilters();return FILTERS.length?DATA.filter(passes):DATA}
+function filterActive(f){
+  if(f.kind==="list"){if(!(f.sel&&f.sel.size))return false;var n=0;f.sel.forEach(function(v){if(!(f.off&&f.off.has(v)))n++});return n>0}
+  if(f.kind==="contains"){return (f.pats?f.pats:parsePats(f.q)).some(function(x){return x.on})}
+  return (f.kind==="range"&&(f.min!==null||f.max!==null))||(f.kind==="daterange"&&(f.from||f.to));
+}
 function optionsFor(f){
   if(f.auto){var d=distinct(f.field);return Array.from(d.keys()).sort(cmp).map(function(k){return [k,d.get(k)]})}
   return f.manual.split(/\r?\n/).map(function(s){return s.trim()}).filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i}).map(function(k){return [k,distinct(f.field).get(k)||0]});
@@ -464,26 +609,70 @@ function closePop(){if(POP){if(POP.el.parentNode)POP.el.parentNode.removeChild(P
 function openPop(anchor,content){closePop();var p=h("div",{class:"pop"},[content]);document.body.appendChild(p);var r=anchor.getBoundingClientRect();p.style.left=Math.max(6,Math.min(r.left+scrollX,scrollX+innerWidth-p.offsetWidth-10))+"px";p.style.top=(r.bottom+scrollY+4)+"px";POP={el:p,anchor:anchor}}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closePop()});
 document.addEventListener("mousedown",function(e){if(POP&&!POP.el.contains(e.target)&&!POP.anchor.contains(e.target))closePop()});
+function modeSeg2(f,onchange){
+  var seg=h("span",{class:"seg"},[h("button",{class:f.neg?"":"on",text:"Include",title:"Keep rows that match",onclick:function(){f.neg=false;onchange()}}),h("button",{class:f.neg?"on":"",text:"Exclude (NOT)",title:"Hide rows that match",onclick:function(){f.neg=true;onchange()}})]);
+  return seg;
+}
+function appliedBox(f,redraw){
+  var box=h("div");
+  if(!(f.sel&&f.sel.size))return box;
+  var vals=Array.from(f.sel).sort(cmp),offN=f.off?f.off.size:0;
+  box.appendChild(h("div",{class:"hint",text:"Applied values ("+vals.length+(offN?", "+offN+" switched off":"")+") \u2013 untick to switch one off without removing it, \u2715 to remove"}));
+  var ol=h("div",{class:"ol",style:"max-height:120px"});
+  vals.slice(0,300).forEach(function(v){
+    var cb=h("input",{type:"checkbox"});cb.checked=!(f.off&&f.off.has(v));
+    cb.addEventListener("change",function(){if(!f.off)f.off=new Set();cb.checked?f.off.delete(v):f.off.add(v);if(!f.off.size)f.off=null;filtersChanged();redraw()});
+    var x=h("button",{class:"ghost",text:"\u2715",title:"Remove this value",style:"margin-left:auto;padding:0 5px",onclick:function(e){e.preventDefault();f.sel.delete(v);if(f.off)f.off.delete(v);if(!f.sel.size)f.sel=null;filtersChanged();redraw()}});
+    ol.appendChild(h("label",{style:cb.checked?"":"opacity:.5;text-decoration:line-through"},[cb,h("span",{text:v}),x]));
+  });
+  box.appendChild(ol);return box;
+}
+function pasteDialog(f,done){
+  var ta=h("textarea",{style:"width:100%;height:170px",placeholder:"One value per line (or paste a column from Excel)"});
+  var rd=h("select",{},[h("option",{value:"replace",text:"Replace current selection"}),h("option",{value:"add",text:"Add to current selection"})]);
+  var m=h("div",{class:"modal"},[h("div",{class:"box"},[
+    h("h3",{text:"Paste a list of values \u2013 "+f.field,style:"margin:0 0 6px"}),
+    h("div",{class:"hint",text:"Values are matched to the data ignoring case and extra spaces. Tabs and new lines separate values."}),ta,
+    h("div",{class:"r",style:"margin:8px 0"},[rd]),
+    h("div",{class:"bar"},[h("button",{class:"primary",text:"Apply",onclick:function(){
+      var items=ta.value.split(/[\r\n\t]+/).map(function(s){return s.trim()}).filter(Boolean);
+      var idx=new Map();optionsFor(f).forEach(function(o){idx.set(normH(o[0]),o[0])});
+      var all=distinct(f.field);all.forEach(function(_,k){if(!idx.has(normH(k)))idx.set(normH(k),k)});
+      var hit=new Set(),miss=[];items.forEach(function(s){var k=idx.get(normH(s));if(k!==undefined&&(f.auto||all.has(k)||true))hit.add(k);else if(miss.indexOf(s)<0)miss.push(s)});
+      if(!f.auto&&miss.length){var cur=f.manual.split(/\r?\n/).map(function(s){return s.trim()});miss.forEach(function(s){if(cur.indexOf(s)<0)f.manual+=(f.manual?"\n":"")+s;hit.add(s)});miss=[]}
+      var base=rd.value==="add"&&f.sel?new Set(f.sel):new Set();hit.forEach(function(v){base.add(v)});
+      f.sel=base.size?base:null;f.off=null;document.body.removeChild(m);filtersChanged();
+      status("<b>Pasted list for "+esc(f.field)+":</b> matched "+nfI.format(hit.size)+" of "+nfI.format(hit.size+miss.length)+" value(s)"+(miss.length?" &middot; not found: "+esc(miss.slice(0,8).join(", "))+(miss.length>8?" \u2026 (+"+(miss.length-8)+" more)":""):""),miss.length?"err":"ok");
+      if(done)done()}}),
+      h("button",{text:"Cancel",onclick:function(){document.body.removeChild(m)}})])])]);
+  document.body.appendChild(m);ta.focus();
+}
 function listPopup(f,anchor){
-  var q="",ol=h("div",{class:"ol"}),info=h("div",{class:"hint"});
+  var q="",ol=h("div",{class:"ol"}),info=h("div",{class:"hint"}),top=h("div");
+  function drawTop(){
+    top.innerHTML="";
+    top.appendChild(h("div",{class:"r"},[modeSeg2(f,function(){filtersChanged();drawTop();draw()}),h("button",{class:"sm",text:"Paste list\u2026",title:"Select values by pasting a list",onclick:function(){closePop();pasteDialog(f)}})]));
+    top.appendChild(appliedBox(f,function(){drawTop();draw()}));
+  }
   function draw(){
     ol.innerHTML="";var opts=optionsFor(f).filter(function(o){return !q||o[0].toLowerCase().indexOf(q)>=0}),show=opts.slice(0,400);
-    show.forEach(function(o){var cb=h("input",{type:"checkbox"});cb.checked=!f.sel||!f.sel.size||f.sel.has(o[0]);
+    show.forEach(function(o){var cb=h("input",{type:"checkbox"});cb.checked=!!(f.sel&&f.sel.has(o[0]))||(!f.sel||!f.sel.size);
       cb.addEventListener("change",function(){
         if(!f.sel||!f.sel.size)f.sel=new Set(optionsFor(f).map(function(x){return x[0]}));
         cb.checked?f.sel.add(o[0]):f.sel.delete(o[0]);
         if(f.sel.size===optionsFor(f).length)f.sel=null;
-        filtersChanged()});
+        if(f.off&&f.sel)f.off.forEach(function(v){if(!f.sel.has(v))f.off.delete(v)});if(f.off&&!f.off.size)f.off=null;
+        filtersChanged();drawTop()});
       ol.appendChild(h("label",{},[cb,h("span",{text:o[0]}),h("span",{class:"c",text:nfI.format(o[1])})]))});
     if(!show.length)ol.appendChild(h("div",{class:"empty",text:f.auto?"No values":"No custom values yet - add them in \u2699 settings"}));
     info.textContent=opts.length>400?"Showing first 400 of "+opts.length+" - type to search":opts.length+" value(s)";
     ol._opts=opts;
   }
   var search=h("input",{type:"search",placeholder:"Search values",style:"width:100%",oninput:function(){q=search.value.toLowerCase();draw()}});
-  var box=h("div",{},[search,h("div",{class:"r"},[
-    h("button",{class:"sm",text:"Select all",onclick:function(){f.sel=null;draw();filtersChanged()}}),
-    h("button",{class:"sm",text:"Only shown",onclick:function(){var o=ol._opts.map(function(x){return x[0]});f.sel=o.length&&o.length<optionsFor(f).length?new Set(o):null;draw();filtersChanged()}})]),ol,info]);
-  draw();openPop(anchor,box);search.focus();
+  var box=h("div",{},[top,search,h("div",{class:"r"},[
+    h("button",{class:"sm",text:"Select all",onclick:function(){f.sel=null;f.off=null;drawTop();draw();filtersChanged()}}),
+    h("button",{class:"sm",text:"Only shown",onclick:function(){var o=ol._opts.map(function(x){return x[0]});f.sel=o.length&&o.length<optionsFor(f).length?new Set(o):null;f.off=null;drawTop();draw();filtersChanged()}})]),ol,info]);
+  drawTop();draw();openPop(anchor,box);search.focus();
 }
 function settingsPopup(f,anchor){
   var box=h("div");
@@ -491,7 +680,17 @@ function settingsPopup(f,anchor){
     box.innerHTML="";
     box.appendChild(h("div",{class:"r"},[h("b",{text:f.field})]));
     box.appendChild(h("div",{class:"r"},["Filter type:",sel(kindsFor(tf(f.field)),f.kind,function(v){f.kind=v;draw();renderFilters();applyAll()})]));
+    if(f.kind==="contains"){
+      box.appendChild(h("div",{class:"r"},[modeSeg2(f,function(){draw();renderFilters();applyAll()})]));
+      box.appendChild(h("div",{class:"hint",html:"Separate several patterns with <b>;</b> &nbsp;&middot;&nbsp; use <b>*</b> as a wildcard (<code>West*</code>, <code>*Hub</code>, <code>*bank*</code>). Without * a pattern matches anywhere in the text. Not case-sensitive."}));
+      if(!f.pats)f.pats=parsePats(f.q);
+      if(f.pats.length){box.appendChild(h("div",{class:"hint",text:"Patterns – untick to switch one off without removing it"}));
+        var pl=h("div",{class:"ol",style:"max-height:130px"});
+        f.pats.forEach(function(x){var c2=h("input",{type:"checkbox"});c2.checked=x.on;c2.addEventListener("change",function(){x.on=c2.checked;renderFilters();applyAll()});pl.appendChild(h("label",{style:x.on?"":"opacity:.5;text-decoration:line-through"},[c2,h("span",{text:x.p})]))});
+        box.appendChild(pl)}
+    }
     if(f.kind==="list"){
+      box.appendChild(h("div",{class:"r"},[modeSeg2(f,function(){draw();renderFilters();applyAll()})]));
       var cb=h("input",{type:"checkbox"});cb.checked=f.auto;
       cb.addEventListener("change",function(){f.auto=cb.checked;if(!f.auto&&!f.manual)f.manual=Array.from(distinct(f.field).keys()).sort(cmp).join("\n");f.sel=null;draw();renderFilters();applyAll()});
       box.appendChild(h("label",{class:"r",style:"cursor:pointer"},[cb,"Auto-populate list of values from the data"]));
@@ -512,7 +711,7 @@ function renderFilters(){
   FILTERS.forEach(function(f){
     var body;
     if(f.kind==="list"){
-      var lab=f.sel&&f.sel.size?(f.sel.size===1?Array.from(f.sel)[0]:f.sel.size+" selected"):"All";
+      var lab=f.sel&&f.sel.size?(f.sel.size===1?Array.from(f.sel)[0]:f.sel.size+" selected"):"All";if(f.sel&&f.sel.size&&f.off&&f.off.size)lab+=" ("+f.off.size+" off)";if(f.neg&&filterActive(f))lab="NOT: "+lab;
       var b=h("button",{class:"pick"},[h("span",{text:lab,style:"overflow:hidden;text-overflow:ellipsis"}),h("span",{text:"\u25be"})]);b.addEventListener("click",function(){listPopup(f,b)});body=b;
     }else if(f.kind==="range"){
       var d=DATA.map(function(r){return r[f.field]}).filter(function(v){return v!==null}),mn=d.length?Math.min.apply(null,d):"",mx=d.length?Math.max.apply(null,d):"";
@@ -525,10 +724,11 @@ function renderFilters(){
       a2.addEventListener("change",function(){f.from=a2.value;applyAll();softFilterMark()});z2.addEventListener("change",function(){f.to=z2.value;applyAll();softFilterMark()});
       body=h("div",{class:"fb"},[a2,z2]);
     }else{
-      var q=h("input",{type:"text",placeholder:"contains...",value:f.q});q.addEventListener("input",function(){f.q=q.value;applyAll();softFilterMark()});body=q;
+      var q=h("input",{type:"text",placeholder:"contains…  (a;b*;*c)",title:"Several patterns separated by ;  –  * is a wildcard",value:f.q});q.addEventListener("input",function(){setPats(f,q.value);applyAll();softFilterMark()});body=q;
     }
-    var card=h("div",{class:"fc"+(filterActive(f)?" act":""),"data-id":f.id},[
-      h("div",{class:"ft"},[h("b",{text:f.field,title:f.field}),
+    var negBtn=(f.kind==="list"||f.kind==="contains")?h("button",{class:"ghost"+(f.neg?" negon":""),title:f.neg?"Exclude mode: rows that match are hidden. Click to switch to Include":"Include mode. Click to switch to Exclude (NOT)",text:"\u2260",onclick:function(){f.neg=!f.neg;renderFilters();applyAll()}}):null;
+    var card=h("div",{class:"fc"+(filterActive(f)?" act":"")+(f.neg&&(f.kind==="list"||f.kind==="contains")?" neg":""),"data-id":f.id},[
+      h("div",{class:"ft"},[h("b",{text:f.field,title:f.field}),negBtn,
         h("button",{class:"ghost",title:"Filter settings",text:"\u2699",onclick:function(e){settingsPopup(f,e.currentTarget)}}),
         h("button",{class:"ghost",title:"Remove filter",text:"\u2715",onclick:function(){FILTERS=FILTERS.filter(function(x){return x!==f});closePop();renderFilters();applyAll()}})]),body]);
     box.appendChild(card);
@@ -538,12 +738,13 @@ function softFilterMark(){FILTERS.forEach(function(f){var c=document.querySelect
 function quickFilter(field,label){
   var f=FILTERS.filter(function(x){return x.field===field&&x.kind==="list"})[0];
   if(!f){f=newFilter(field);FILTERS.push(f)}
+  f.neg=false;f.off=null;
   if(f.sel&&f.sel.size===1&&f.sel.has(label))f.sel=null;else f.sel=new Set([label]);
   if(!f.auto){var cur=f.manual.split(/\r?\n/).map(function(s){return s.trim()});if(cur.indexOf(label)<0)f.manual+=(f.manual?"\n":"")+label}
   filtersChanged();
 }
 function applyAll(){
-  FILT=FILTERS.length?DATA.filter(passes):DATA;
+  FILT=runFilters();
   $("rowcnt").textContent="Showing "+nfI.format(FILT.length)+" of "+nfI.format(DATA.length)+" rows";
   renderTab();
 }
@@ -782,17 +983,21 @@ function drawWidget(wr,body,d){
   if(t==="kpi"){
     var gk1=h("div",{class:"kpis"});
     w.measures.forEach(function(m){var v=aggRows(rows,m),all=aggRows(DATA,m),filtered=rows.length!==DATA.length&&(m.agg==="sum"||m.agg==="count");
-      gk1.appendChild(h("div",{class:"kpi"},[h("div",{class:"l",text:m.label||mlabel(m)}),h("div",{class:"v",text:fmt(v)}),h("div",{class:"s",text:filtered?"of "+fmt(all)+" unfiltered ("+(all?(v/all*100).toFixed(1):"0")+"%)":"\u00a0"})]))});
+      var kc=h("div",{class:"kpi"},[h("div",{class:"l",text:m.label||mlabel(m)}),h("div",{class:"v",text:fmt(v)}),h("div",{class:"s",text:filtered?"of "+fmt(all)+" unfiltered ("+(all?(v/all*100).toFixed(1):"0")+"%)":"\u00a0"})]);
+      mkDrill(kc,"Rows behind: "+(m.label||mlabel(m)),"Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)"),function(){return m.field==="*"?FILT:FILT.filter(function(r){return r[m.field]!==null&&r[m.field]!==undefined})});
+      gk1.appendChild(kc)});
     body.appendChild(gk1);return;
   }
   if(t==="kpis"){drawKpis(w,body);return}
   if(t==="kpivar"){
     var m1=measureOf(w.value),m2=measureOf(w.value2),v1=aggRows(rows,m1),v2=aggRows(rows,m2),dv=v1-v2,pc=v2?dv/Math.abs(v2)*100:null,ratio=v2?v1/v2*100:null,cl=ruleCls(dv,w.rule);
-    body.appendChild(h("div",{class:"kpis"},[
+    var kvW=h("div",{class:"kpis"},[
       h("div",{class:"kpi"},[h("div",{class:"l",text:mlabel(m1)}),h("div",{class:"v",text:fmt(v1)}),h("div",{class:"s",text:"\u00a0"})]),
       h("div",{class:"kpi"},[h("div",{class:"l",text:mlabel(m2)+" (compare)"}),h("div",{class:"v",text:fmt(v2)}),h("div",{class:"s",text:"\u00a0"})]),
       h("div",{class:"kpi"},[h("div",{class:"l",text:"Variance"}),h("div",{class:"v "+cl,text:sgnF(dv)}),h("div",{class:"s "+cl,text:pc===null?"":(pc>0?"+":"")+pc.toFixed(1)+"% vs compare"})]),
-      h("div",{class:"kpi"},[h("div",{class:"l",text:"Measure \u00f7 compare"}),h("div",{class:"v",text:ratio===null?"\u2013":ratio.toFixed(1)+"%"}),h("div",{class:"meter"},[h("i",{style:"width:"+Math.min(100,ratio||0)+"%"})])])]));
+      h("div",{class:"kpi"},[h("div",{class:"l",text:"Measure \u00f7 compare"}),h("div",{class:"v",text:ratio===null?"\u2013":ratio.toFixed(1)+"%"}),h("div",{class:"meter"},[h("i",{style:"width:"+Math.min(100,ratio||0)+"%"})])])]);
+    [].forEach.call(kvW.children,function(c){mkDrill(c,"Rows behind this KPI","Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)"),function(){return FILT})});
+    body.appendChild(kvW);
     return;
   }
   if(t==="table"){
@@ -1208,6 +1413,7 @@ function drawKpis(w,body){
     var ks=Array.from(gm.keys()).sort(cmp).slice(-36);per=ks.map(function(k){return gm.get(k)})}
   list.forEach(function(k){
     var card=h("div",{class:"kpi k"}),v=kpiVal(k,rows),tg=kpiTarget(k),sub=[];
+    mkDrill(card,"Rows behind KPI: "+(k.name||"(unnamed)"),"Formula: <code>"+esc(k.formula)+"</code><br>Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)")+". The KPI is calculated from all of these rows.",function(){return FILT});
     card.appendChild(h("div",{class:"l",text:k.name||"(unnamed)"}));
     if(k._err){card.appendChild(h("div",{class:"v bad",text:"Error"}));card.appendChild(h("div",{class:"s bad",text:k._err}));wrap.appendChild(card);return}
     card.appendChild(h("div",{class:"v",text:fmtK(v,k)}));
@@ -1229,7 +1435,7 @@ function drawKpis(w,body){
   body.appendChild(wrap);
 }
 /* ---- Fields & KPIs tab ---- */
-function recalcFields(){retype();sanitize();renderFilters();FILT=FILTERS.length?DATA.filter(passes):DATA;$("rowcnt").textContent="Showing "+nfI.format(FILT.length)+" of "+nfI.format(DATA.length)+" rows";paintDef()}
+function recalcFields(){retype();sanitize();renderFilters();FILT=runFilters();$("rowcnt").textContent="Showing "+nfI.format(FILT.length)+" of "+nfI.format(DATA.length)+" rows";paintDef()}
 function paintDef(){
   CALC.forEach(function(cf){var s=cf._st;if(!s)return;s.className="cst "+(cf.err?"bad":cf.ok?"good":"");s.textContent=cf.err?"\u26a0 "+cf.err:cf.ok?"\u2713 "+nfI.format(DATA.length-(cf.blank||0))+" values"+(cf.blank?" ("+nfI.format(cf.blank)+" blank)":""):""});
   KPIS.forEach(function(k){var s=k._pv;if(!s)return;var v=kpiVal(k,FILT);s.className="cst "+(k._err?"bad":"good");s.textContent=k._err?"\u26a0 "+k._err:"Now: "+fmtK(v,k)});
@@ -1319,17 +1525,23 @@ function renderHelp(){
     "<li>On the <b>Dashboard</b> tab, click <b>+ New dashboard</b> and pick a style (Executive overview, Plan vs actual, Trend explorer &hellip;).</li>"+
     "<li>In the yellow <b>Dashboard fields</b> bar choose the Measure, Compare measure, Categories and Date. Every visual marked &#9670; follows them.</li>"+
     "<li>Click <b>Duplicate</b>, change a field on the copy, then tick <b>Compare side by side</b> to see which version tells the story better.</li>"+
-    "<li>Keep the winner: <b>Save layout</b> downloads your filters, dashboards, calculated fields and KPIs as a small file you can re-load next time.</li></ol>"],
+    "<li>Keep the winner: <b>Save layout (no data)</b> downloads your filters, dashboards, calculated fields, KPIs and pivot set-up as a small file you can re-load next time, or store it under a name with <b>Templates</b>.</li>"+
+    "<li>To share the result, use <b>Export final HTML</b> (read-only viewer that <i>contains</i> the data) or <b>Print / PDF</b>.</li></ol>"],
    ["data","Loading data",
     "<ul><li><b>Formats:</b> .xlsx, .xls, .csv, .tsv, .txt. The first row must contain column names.</li>"+
     "<li><b>Several sheets:</b> a picker appears; the biggest sheet is pre-selected.</li>"+
     "<li><b>Replace vs Append</b> (switch next to the upload button): Replace discards the current data. Append adds the new rows, matches columns by name and adds any new columns. <i>Skip duplicate rows</i> ignores rows that are exactly the same as ones already loaded.</li>"+
+    "<li><b>Header check on Append:</b> the new file&rsquo;s column names are compared with the loaded ones after trimming spaces and ignoring upper/lower case. If they all match, the rows are appended silently (case/space-only differences are mapped to the existing name). Otherwise a window lists <i>missing</i>, <i>extra</i> and <i>near-match</i> columns (for example &ldquo;Target Rev&rdquo; vs &ldquo;Target Revenue&rdquo;) and lets you <b>map them manually</b>, <b>append anyway</b> (blank where a column is missing) or <b>reject</b> the file. Tick <b>strict headers</b> (shown in Append mode) to reject any mismatch outright. Replace mode is never blocked. The status line tells you what was mapped or rejected.</li>"+
     "<li><b>Column types</b> (text / number / date) are detected automatically. If one is wrong (for example a code read as a number), fix it in the <b>Data</b> tab header drop-down.</li>"+
     "<li>Every date column also gets <i>Year</i>, <i>Quarter</i> and <i>Month</i> helper fields.</li>"+
     "<li>Everything stays in your browser. Nothing is uploaded. Comfortable up to roughly 100,000&ndash;200,000 rows.</li></ul>"],
    ["filters","Filters",
     "<ul><li><b>+ Add filter</b> on any column. Lists, number ranges, date ranges and &ldquo;text contains&rdquo; are supported.</li>"+
     "<li>The &#9881; icon on a filter toggles <b>auto-populate</b>: on = the list of values comes from your data and refreshes on every upload; off = you type your own list of allowed values.</li>"+
+    "<li><b>Exclude (NOT):</b> the <b>&ne;</b> button on a list or text filter switches between Include and Exclude. In Exclude mode the rows that match are hidden.</li>"+
+    "<li><b>Several text patterns:</b> in a &ldquo;text contains&rdquo; filter separate patterns with <code>;</code> and use <code>*</code> as a wildcard, e.g. <code>Mum*;*pur</code>. A row passes if any pattern matches. Each pattern has its own checkbox in the &#9881; settings to switch it off without deleting it.</li>"+
+    "<li><b>Paste a list of values:</b> open a list filter and choose <i>Paste list&hellip;</i> &ndash; paste one value per line, or a column copied from Excel. Matching ignores case and extra spaces; values that are not in the data are reported.</li>"+
+    "<li><b>Switch a value off:</b> applied values appear with a checkbox. Untick to pause it without removing it; click &#10005; to remove it.</li>"+
     "<li>Filters apply to <b>all</b> dashboards, the pivot and the Data tab.</li>"+
     "<li>Clicking a bar, slice, box or bubble in a chart also filters everything by that value. Use <i>Clear selections</i> to undo.</li></ul>"],
    ["dash","Dashboards, fields and comparing",
@@ -1355,11 +1567,32 @@ function renderHelp(){
    ["pivot","Pivot table",
     "<ul><li>Drag fields into <b>Rows</b>, <b>Columns</b> or <b>Values</b> (or double-click a field). Several fields in Rows create a collapsible hierarchy &ndash; use the &#9656; / &#9662; arrows.</li>"+
     "<li>Each value can be Sum, Average, Count, Min, Max or Distinct count, and can be shown as a % of total, row or column.</li>"+
-    "<li>Calculated fields can be used as values. Export the result to Excel or CSV.</li></ul>"],
-   ["layout","Save & load layout",
-    "<ul><li><b>Save layout</b> downloads one small file with your filters, dashboards (and their fields), calculated fields, KPIs and pivot set-up. No data is inside it.</li>"+
-    "<li><b>Load layout</b> restores it. If the new data has different columns, anything that refers to a missing column is reset or shown with an error you can fix.</li>"+
-    "<li>Typical routine: upload new data &rarr; Load layout &rarr; everything is rebuilt on the fresh data.</li></ul>"],
+    "<li>Calculated fields can be used as values. Export the result to Excel or CSV.</li>"+
+    "<li><b>Row totals</b> (a Grand Total column on the right, needs a field in Columns) and <b>Column totals</b> (a Grand Total row at the bottom) are separate switches.</li>"+
+    "<li><b>Heat-map shading</b> colours value cells from low to high (red/blue when values go below zero). Totals are not shaded.</li>"+
+    "<li><b>Click any value cell</b> to see the rows behind it (see Drill-through).</li></ul>"],
+   ["drill","Drill-through (see the rows behind a number)",
+    "<ul><li>Click a <b>pivot value cell</b>, a <b>KPI card</b> or a <b>KPI scorecard tile</b>. A panel opens with only the underlying rows, with the current filters and the cell&rsquo;s row and column values applied. The panel says exactly which filters and keys were used.</li>"+
+    "<li><b>&larr; Back</b> (or Esc) returns you to where you were. <b>Export Excel / CSV</b> in the panel exports all of those rows, not only the page you see.</li>"+
+    "<li>A calculated KPI is computed from all rows that pass the filters, so those are the rows shown.</li></ul>"],
+   ["layout","Save layout, templates and what contains data",
+    "<p><b>Layout files and templates contain NO data. The exported final HTML DOES contain data.</b></p>"+
+    "<ul><li><b>Save layout (no data)</b> downloads one small .json file with your filters, dashboards (and their fields), calculated fields, KPIs and pivot set-up. Old layout files (version 1) still load.</li>"+
+    "<li><b>Load layout</b> restores it. If the new data has different columns, the status line lists the missing fields (with a similar name if there is one) and resets only what used them.</li>"+
+    "<li><b>Templates</b> are named layouts kept in this browser (also no data). Save the current layout under a name, then <i>Apply</i> it to a new file; fields that do not exist in the new file are reported. Use <i>Save layout</i> to carry a layout to another computer.</li>"+
+    "<li>Typical routine: upload new data &rarr; apply a template or load a layout &rarr; everything is rebuilt on the fresh data.</li></ul>"],
+   ["export","Export final HTML, print and PDF",
+    "<ul><li><b>Export final HTML</b> creates one self-contained file with your dashboards exactly as they are now (filters, selected dashboard, compare view, KPIs, calculated fields, pivot set-up) <b>plus the data</b>. It works offline and makes no network calls.</li>"+
+    "<li>Before exporting choose <b>all data</b> or <b>only the rows that pass the current filters</b>, and type a <b>title</b> and an <b>&ldquo;as of&rdquo;</b> note that appear at the top.</li>"+
+    "<li>The file is a <b>read-only viewer</b>: it opens on the saved view; tabs, filters, pivot expand/collapse, drill-through, exports and Print work. It cannot load new data or edit the build.</li>"+
+    "<li><b>Warning:</b> the file contains your data. Share it only through approved channels, and do not commit it to the public repo.</li>"+
+    "<li><b>.htm / .zip:</b> fallbacks for mail systems that refuse .html. Use them only where your organisation&rsquo;s policy allows. Do not use them to get around a security block.</li>"+
+    "<li><b>Print / PDF</b> prints the current dashboard (both dashboards when comparing) with a header showing the title, date and active filters. In the print window choose <i>Save as PDF</i> as the printer. Landscape is pre-selected.</li></ul>"],
+   ["remember","Remembering data and autosave",
+    "<ul><li><b>Autosave:</b> your layout (no data) is saved in this browser every few seconds, so a refresh does not lose your work. After a refresh the layout is restored and applies as soon as you load a file.</li>"+
+    "<li><b>Remember data in this browser</b> (off by default): keeps the loaded data in this browser&rsquo;s own storage so it is still there after a refresh. <b>The data stays on this device</b>; nothing is uploaded. Do not use it on a shared or public computer.</li>"+
+    "<li><b>Clear saved data</b> removes the remembered data and the autosaved layout.</li>"+
+    "<li>If the browser refuses to store the data (private window, full disk, policy), the tool says so and carries on as normal.</li></ul>"],
    ["tips","Tips, limits and troubleshooting",
     "<ul><li><b>A chart is empty or says &ldquo;choose fields&rdquo;:</b> the dashboard field it depends on is blank or not suitable (for example a text column chosen as Measure). Adjust the yellow bar or the visual&rsquo;s &#9881;.</li>"+
     "<li><b>Numbers look wrong:</b> check the column type in the Data tab; a number stored as text will be counted, not summed.</li>"+
@@ -1371,6 +1604,49 @@ function renderHelp(){
   var toc="<nav class='htoc'>"+S.map(function(s){return "<a href='#' data-h='"+s[0]+"'>"+s[1]+"</a>"}).join("")+"</nav>";
   $("helpbody").innerHTML=toc+"<div class='hmain'>"+S.map(function(s){return "<section class='card hsec' id='h-"+s[0]+"'><h3>"+s[1]+"</h3>"+s[2]+"</section>"}).join("")+"</div>";
   [].forEach.call($("helpbody").querySelectorAll(".htoc a"),function(a){a.onclick=function(e){e.preventDefault();var t=$("h-"+a.dataset.h);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})}});
+}
+
+
+/* ============ drill-through ============ */
+var DRILL=null;
+function closeDrill(){if(DRILL){if(DRILL.el.parentNode)DRILL.el.parentNode.removeChild(DRILL.el);DRILL=null;document.body.classList.remove("drilling")}}
+function rowsAoa(rows,cols){return rows.map(function(r){var o={};cols.forEach(function(c){var v=r[c];o[c]=v instanceof Date?iso(v):v});return o})}
+function openDrill(title,sub,rows){
+  closeDrill();
+  var cols=COLS.filter(function(c){return !c.derived}).map(function(c){return c.name}).filter(function(c){return c!=="Source File"&&c!=="Sheet"||COLN.indexOf(c)>=0}),page=0,PS=50;
+  var info=h("span",{class:"hint"}),pg=h("span",{class:"hint"}),tw=h("div",{class:"tw",style:"max-height:calc(100vh - 190px)"});
+  var prev=h("button",{class:"sm",text:"\u2039 Prev",onclick:function(){page=Math.max(0,page-1);draw()}}),next=h("button",{class:"sm",text:"Next \u203a",onclick:function(){page++;draw()}});
+  function draw(){
+    var pages=Math.max(1,Math.ceil(rows.length/PS));page=Math.min(page,pages-1);
+    var html="<table><thead><tr>"+cols.map(function(c){return "<th class='"+(tf(c)==="num"?"n":"")+"'>"+esc(c)+"</th>"}).join("")+"</tr></thead><tbody>";
+    rows.slice(page*PS,page*PS+PS).forEach(function(r){html+="<tr>"+cols.map(function(c){var v=r[c],ty=tf(c);return "<td class='"+(ty==="num"?"n":"")+"'>"+(v===null||v===undefined?"":esc(v instanceof Date?iso(v):ty==="num"?fmt(v):v))+"</td>"}).join("")+"</tr>"});
+    tw.innerHTML=html+"</tbody></table>";if(!rows.length)tw.innerHTML="<div class='empty'>No rows.</div>";
+    info.textContent=nfI.format(rows.length)+" row(s)";pg.textContent="Page "+(page+1)+" / "+pages;prev.disabled=page===0;next.disabled=page>=pages-1;
+  }
+  var el=h("div",{class:"drill"},[h("div",{class:"dback",onclick:closeDrill}),h("div",{class:"dpanel"},[
+    h("div",{class:"bar"},[h("button",{class:"primary sm",text:"\u2190 Back",onclick:closeDrill}),h("b",{text:title,style:"font-size:15px"}),h("span",{class:"sp"}),
+      h("button",{class:"sm",text:"Export Excel",onclick:function(){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rowsAoa(rows,cols),{header:cols}),"Rows");XLSX.writeFile(wb,"drill_rows.xlsx")}}),
+      h("button",{class:"sm",text:"Export CSV",onclick:function(){download(new Blob([XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rowsAoa(rows,cols),{header:cols}))],{type:"text/csv"}),"drill_rows.csv")}})]),
+    h("div",{class:"hint",html:sub||""}),h("div",{class:"bar"},[info,h("span",{class:"sp"}),prev,pg,next]),tw])]);
+  document.body.appendChild(el);document.body.classList.add("drilling");DRILL={el:el};draw();
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&DRILL)closeDrill()});
+function filtersText(){
+  var a=FILTERS.filter(filterActive).map(function(f){
+    if(f.kind==="list"){var v=Array.from(f.sel).filter(function(x){return !(f.off&&f.off.has(x))});return f.field+(f.neg?" NOT in ":" = ")+(v.length>3?v.slice(0,3).join(", ")+" +"+(v.length-3):v.join(", "))}
+    if(f.kind==="contains")return f.field+(f.neg?" NOT matching ":" matching ")+f.pats.filter(function(x){return x.on}).map(function(x){return x.p}).join("; ");
+    if(f.kind==="range")return f.field+" "+(f.min!==null?"\u2265 "+f.min:"")+(f.max!==null?" \u2264 "+f.max:"");
+    return f.field+" "+(f.from||"\u2026")+" to "+(f.to||"\u2026")});
+  return a.join(" \u00b7 ");
+}
+function mkDrill(el,title,sub,rowsFn){el.classList.add("drillable");el.title="Click to see the rows behind this number";el.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("button,select,input"))return;openDrill(title,sub,rowsFn())})}
+function pivotDrill(i){
+  var d=PVOUT&&PVOUT.dpr&&PVOUT.dpr[i];if(!d)return;
+  var pk=d[0],ck=d[1],parts=pk===""?[]:pk.split(SEP),rf=PV.rows,cf=PV.cols,lbl=[];
+  parts.forEach(function(v,k){lbl.push(rf[k]+" = "+v)});
+  var cparts=ck===null?[]:ck.split(" | ");cparts.forEach(function(v,k){lbl.push(cf[k]+" = "+v)});
+  var rows=FILT.filter(function(r){for(var k=0;k<parts.length;k++)if(gk(r[rf[k]])!==parts[k])return false;for(var j=0;j<cparts.length;j++)if(gk(r[cf[j]])!==cparts[j])return false;return true});
+  openDrill("Rows behind this pivot cell",(lbl.length?"<b>"+esc(lbl.join(" \u00b7 "))+"</b><br>":"<b>All rows</b><br>")+"Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)"),rows);
 }
 
 /* ============ pivot ============ */
@@ -1419,7 +1695,12 @@ function renderPivot(){
   po.appendChild(h("label",{class:"mode"},["Show values as",sel([["val","Values"],["gt","% of grand total"],["row","% of row total"],["col","% of column total"]],PV.show,function(v){PV.show=v;renderPivot()})]));
   po.appendChild(h("label",{class:"mode"},["Sort rows",sel([["label","Label A\u2192Z"],["labeld","Label Z\u2192A"],["vald","Value high\u2192low"],["val","Value low\u2192high"]],PV.sort,function(v){PV.sort=v;renderPivot()})]));
   po.appendChild(h("label",{class:"mode"},["Decimals",sel([["auto","Auto"],["0","0"],["1","1"],["2","2"]],PV.dec,function(v){PV.dec=v;renderPivot()})]));
-  var gt=h("input",{type:"checkbox",checked:PV.totals});gt.addEventListener("change",function(){PV.totals=gt.checked;renderPivot()});po.appendChild(h("label",{class:"mode"},[gt,"Grand totals"]));
+  var gr=h("input",{type:"checkbox",checked:PV.totRows});gr.addEventListener("change",function(){PV.totRows=gr.checked;renderPivot()});if(!PV.cols.length)gr.disabled=true;
+  po.appendChild(h("label",{class:"mode",title:PV.cols.length?"Total column at the right-hand side (one total per row)":"Needs a field in Columns – otherwise the only value column already is the total"},[gr,"Row totals"]));
+  var gc=h("input",{type:"checkbox",checked:PV.totCols});gc.addEventListener("change",function(){PV.totCols=gc.checked;renderPivot()});
+  po.appendChild(h("label",{class:"mode",title:"Grand Total row at the bottom (one total per column)"},[gc,"Column totals"]));
+  var gh=h("input",{type:"checkbox",checked:PV.heat});gh.addEventListener("change",function(){PV.heat=gh.checked;renderPivot()});
+  po.appendChild(h("label",{class:"mode",title:"Shade the value cells from low to high (totals are not shaded)"},[gh,"Heat-map shading"]));
   po.appendChild(h("span",{class:"sp"}));
   po.appendChild(h("button",{class:"sm",text:"Expand all",onclick:function(){PV.collapsed=new Set();renderPivot()}}));
   for(var L=1;L<PV.rows.length;L++)(function(L){po.appendChild(h("button",{class:"sm",text:"Level "+L,title:"Show down to level "+L,onclick:function(){PV.collapsed=PVOUT?collapseTo(L):new Set();renderPivot()}}))})(L);
@@ -1447,7 +1728,7 @@ function drawPivot(){
   var sortFn=function(a,b,path){
     if(PV.sort==="label")return cmp(a,b);if(PV.sort==="labeld")return cmp(b,a);
     var va=val(path.concat([a]).join(SEP),TOT,0)||0,vb=val(path.concat([b]).join(SEP),TOT,0)||0;return PV.sort==="vald"?vb-va:va-vb};
-  var out=[],cap=3000,capped=false;
+  var out=[],cap=3000,capped=false,dpr=[];
   function walk(path,level){
     var ks=Array.from(kids.get(path.join(SEP))||[]).sort(function(a,b){return sortFn(a,b,path)});
     for(var i=0;i<ks.length;i++){if(out.length>=cap){capped=true;return}
@@ -1457,23 +1738,30 @@ function drawPivot(){
   if(rf.length)walk([],0);else out.push({pk:"",label:"Total",level:0,hk:false});
   var cols=cf.length?colKeys:[null],aoa=[],hdr1=[PV.rows.join(" / ")||""],hdr2=[""];
   var thead="<thead>";
-  if(cf.length){thead+="<tr><th rowspan='2'>"+esc(PV.rows.join(" / ")||"Rows")+"</th>"+colKeys.map(function(c){return "<th class='n' colspan='"+vs.length+"' style='text-align:center'>"+esc(c)+"</th>"}).join("")+(PV.totals?"<th class='n' colspan='"+vs.length+"' style='text-align:center'>Grand Total</th>":"")+"</tr><tr>";
-    colKeys.concat(PV.totals?["Grand Total"]:[]).forEach(function(c){vs.forEach(function(v){thead+="<th class='n'>"+esc(mlabel(v))+"</th>";hdr1.push(c);hdr2.push(mlabel(v))})});thead+="</tr>";aoa.push(hdr1,hdr2)}
+  if(cf.length){thead+="<tr><th rowspan='2'>"+esc(PV.rows.join(" / ")||"Rows")+"</th>"+colKeys.map(function(c){return "<th class='n' colspan='"+vs.length+"' style='text-align:center'>"+esc(c)+"</th>"}).join("")+(PV.totRows?"<th class='n' colspan='"+vs.length+"' style='text-align:center'>Grand Total</th>":"")+"</tr><tr>";
+    colKeys.concat(PV.totRows?["Grand Total"]:[]).forEach(function(c){vs.forEach(function(v){thead+="<th class='n'>"+esc(mlabel(v))+"</th>";hdr1.push(c);hdr2.push(mlabel(v))})});thead+="</tr>";aoa.push(hdr1,hdr2)}
   else{thead+="<tr><th>"+esc(PV.rows.join(" / ")||"Rows")+"</th>"+vs.map(function(v){hdr1.push(mlabel(v));return "<th class='n'>"+esc(mlabel(v))+"</th>"}).join("")+"</tr>";aoa.push(hdr1)}
   thead+="</thead>";
-  var body="<tbody>";
-  function rowHtml(label,pk,level,hk,cls){
+  var body="<tbody>",hm=null;
+  if(PV.heat){hm=vs.map(function(){return {mn:Infinity,mx:-Infinity}});
+    out.forEach(function(r){if(r.hk&&!PV.collapsed.has(r.pk))return;(cf.length?colKeys:[TOT]).forEach(function(c){vs.forEach(function(_,i){var x=shown(r.pk,c,i);if(x===null)return;if(x<hm[i].mn)hm[i].mn=x;if(x>hm[i].mx)hm[i].mx=x})})})}
+  function heatStyle(x,i){
+    if(!hm||x===null||hm[i].mn===Infinity)return "";var s=hm[i],al;
+    if(s.mn<0&&s.mx>0){var neg=x<0;al=neg?x/s.mn:x/s.mx;al=Math.max(0,Math.min(1,al));return " style='background:rgba("+(neg?"201,52,47":"47,111,219")+","+(al*.7).toFixed(2)+");color:"+(al>.6?"#fff":"inherit")+"'"}
+    var rg=s.mx-s.mn;al=rg?(x-s.mn)/rg:.5;return " style='background:rgba(47,111,219,"+(al*.7+.04).toFixed(2)+");color:"+(al>.62?"#fff":"inherit")+"'";
+  }
+  function rowHtml(label,pk,level,hk,cls,body){
     var tr="<tr class='"+cls+"'><td style='padding-left:"+(10+level*18)+"px'>"+(hk?"<span class='tg' data-pk='"+esc(pk)+"'>"+(PV.collapsed.has(pk)?"\u25b8":"\u25be")+"</span>":(rf.length>1&&level>0||level>0?"<span class='tg'></span>":""))+esc(label)+"</td>",line=[label];
-    var ck=cf.length?colKeys.concat(PV.totals?[TOT]:[]):[TOT];
-    ck.forEach(function(c){vs.forEach(function(v,i){var x=shown(pk,c,i);tr+="<td class='n'>"+f(x)+"</td>";line.push(x===null?"":(PV.show==="val"?x:x))})});
+    var ck=cf.length?colKeys.concat(PV.totRows?[TOT]:[]):[TOT];
+    ck.forEach(function(c){vs.forEach(function(v,i){var x=shown(pk,c,i),hs=(body&&hm&&(c!==TOT||!cf.length))&&!(hk&&!PV.collapsed.has(pk))?heatStyle(x,i):"";tr+="<td class='n' data-dr='"+dpr.length+"'"+hs+">"+f(x)+"</td>";dpr.push([pk,c===TOT?null:c]);line.push(x===null?"":(PV.show==="val"?x:x))})});
     aoa.push(line);return tr+"</tr>";
   }
-  out.forEach(function(r){body+=rowHtml(r.label,r.pk,r.level,r.hk,r.hk?"g":"")});
-  if(PV.totals&&rf.length)body+=rowHtml("Grand Total","",0,false,"tot");
+  out.forEach(function(r){body+=rowHtml(r.label,r.pk,r.level,r.hk,r.hk?"g":"",true)});
+  if(PV.totCols&&rf.length)body+=rowHtml("Grand Total","",0,false,"tot",false);
   body+="</tbody>";
   tb.innerHTML="<table>"+thead+body+"</table>";
-  tb.onclick=function(e){var pk=e.target.dataset&&e.target.dataset.pk;if(pk===undefined)return;PV.collapsed.has(pk)?PV.collapsed.delete(pk):PV.collapsed.add(pk);drawPivot()};
-  PVOUT.aoa=aoa;
+  tb.onclick=function(e){var td=e.target.closest&&e.target.closest('td[data-dr]');if(td){pivotDrill(+td.dataset.dr);return}var pk=e.target.dataset&&e.target.dataset.pk;if(pk===undefined)return;PV.collapsed.has(pk)?PV.collapsed.delete(pk):PV.collapsed.add(pk);drawPivot()};
+  PVOUT.aoa=aoa;PVOUT.dpr=dpr;
   if(capped)note.textContent="Showing the first "+nfI.format(cap)+" rows - add filters or collapse levels to see the rest.";
   else note.textContent=nfI.format(FILT.length)+" rows summarised"+(rf.length>1?" \u00b7 click \u25be / \u25b8 to collapse or expand a group":"");
 }
@@ -1508,19 +1796,81 @@ $("expX").onclick=function(){var wb=XLSX.utils.book_new();XLSX.utils.book_append
 $("expC").onclick=function(){download(new Blob([XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(filteredAoa(),{header:COLN}))],{type:"text/csv"}),"filtered_data.csv")};
 
 /* ============ layout save / load ============ */
-function cfgOut(){return {v:1,filters:FILTERS.map(function(f){var o=Object.assign({},f);o.sel=f.sel?Array.from(f.sel):null;delete o.id;return o}),dashboards:DASH.map(function(d){var o=JSON.parse(JSON.stringify(d));delete o.id;o.widgets.forEach(function(w){delete w.id});return o}),calc:CALC.map(function(c){return {name:c.name,formula:c.formula}}),kpis:KPIS.map(function(k){return {id:k.id,name:k.name,formula:k.formula,fmt:k.fmt,dir:k.dir,target:k.target}}),pivot:{rows:PV.rows,cols:PV.cols,vals:PV.vals,show:PV.show,sort:PV.sort,dec:PV.dec,totals:PV.totals},types:TYPEOV}}
-$("cfgSave").onclick=function(){download(new Blob([JSON.stringify(cfgOut(),null,1)],{type:"application/json"}),"dashboard_layout.json")};
+var LAYOUT_V=2;
+function cfgOut(){
+  return {v:LAYOUT_V,app:"dashboard-lab",note:"Layout only - this file contains no data.",
+    filters:FILTERS.map(function(f){var o={};for(var k in f){if(k==="id"||k.charAt(0)==="_")continue;o[k]=f[k]}o.sel=f.sel?Array.from(f.sel):null;o.off=f.off?Array.from(f.off):null;return o}),
+    dashboards:DASH.map(function(d){var o=JSON.parse(JSON.stringify(d));delete o.id;o.widgets.forEach(function(w){delete w.id});return o}),
+    calc:CALC.map(function(c){return {name:c.name,formula:c.formula}}),
+    kpis:KPIS.map(function(k){return {id:k.id,name:k.name,formula:k.formula,fmt:k.fmt,dir:k.dir,target:k.target}}),
+    pivot:{rows:PV.rows,cols:PV.cols,vals:PV.vals,show:PV.show,sort:PV.sort,dec:PV.dec,totals:!!(PV.totRows&&PV.totCols),totRows:PV.totRows,totCols:PV.totCols,heat:PV.heat},
+    types:TYPEOV};
+}
+function layoutRefs(c){
+  var S=new Set(),calcNames=new Set((c.calc||[]).map(function(x){return x.name}));
+  function add(n){if(typeof n==="string"&&n&&n!=="*"&&n.charAt(0)!=="@"&&!calcNames.has(n))S.add(n)}
+  (c.filters||[]).forEach(function(f){add(f.field)});
+  (c.dashboards||[]).forEach(function(d){var s=d.slots||{};["cat1","cat2","date"].forEach(function(k){add(s[k])});[s.measure,s.measure2].forEach(function(m){if(m)add(m.field)});
+    (d.widgets||[]).forEach(function(w){["axis","axis2","series","x","y","rows","cols"].forEach(function(k){add(w[k])});["value","value2","value3"].forEach(function(k){if(w[k])add(w[k].field)});(w.measures||[]).forEach(function(m){add(m.field)})})});
+  var p=c.pivot||{};(p.rows||[]).concat(p.cols||[]).forEach(add);(p.vals||[]).forEach(function(v){add(v.field)});
+  (c.calc||[]).concat(c.kpis||[]).forEach(function(x){String(x.formula||"").replace(/\[([^\]]+)\]/g,function(_,n){add(n.trim());return ""})});
+  return Array.from(S);
+}
+function applyCfg(c){
+  if(!c||typeof c!=="object")throw new Error("This is not a layout file");
+  if(!(c.filters||c.dashboards||c.pivot||c.kpis||c.calc))throw new Error("No layout found in this file");
+  TYPEOV=c.types||{};
+  if(c.calc)CALC=c.calc.map(function(x){return {name:x.name,formula:x.formula}});
+  if(c.kpis){KPIS=c.kpis.map(function(k){k.id=k.id||UID++;if(k.id>=UID)UID=k.id+1;return k})}
+  if(DATA.length)retype();
+  FILTERS=(c.filters||[]).map(function(o){o.id=UID++;o.sel=o.sel?new Set(o.sel):null;o.off=o.off?new Set(o.off):null;if(o.neg===undefined)o.neg=false;if(o.pats===undefined)o.pats=null;return o});
+  if(c.dashboards){DASH=c.dashboards.map(function(d){d.id=UID++;(d.widgets||[]).forEach(function(w){w.id=UID++});return d});CUR=0;CMP.on=false;CMP.b=-1}
+  if(c.pivot){var p=c.pivot,mig={};if(p.totRows===undefined&&p.totals!==undefined){mig.totRows=mig.totCols=!!p.totals}
+    Object.assign(PV,p,mig,{collapsed:new Set()});delete PV.totals}
+  var missing=[];
+  if(DATA.length){var refs=layoutRefs(c);missing=refs.filter(function(n){return !FIELD[n]});sanitize()}
+  return {missing:missing,total:DATA.length?layoutRefs(c).length:0,newer:(c.v||1)>LAYOUT_V};
+}
+function missingText(rp){
+  if(!rp.missing.length)return rp.total?" &middot; all "+rp.total+" field(s) matched the loaded data":"";
+  var sug=rp.missing.slice(0,6).map(function(n){var best=null,bs=0;COLS.forEach(function(c){if(c.derived)return;var s=nameSim(n,c.name);if(s>bs){bs=s;best=c.name}});return esc(n)+(best&&bs>=.6?" (similar: "+esc(best)+")":"")});
+  return " &middot; <b style='color:var(--over)'>"+rp.missing.length+" field(s) not found in the loaded data:</b> "+sug.join(", ")+(rp.missing.length>6?" \u2026":"")+". Filters and visuals using them were reset.";
+}
+$("cfgSave").onclick=function(){download(new Blob([JSON.stringify(cfgOut(),null,1)],{type:"application/json"}),"dashboard_layout.json");status("<b>Layout saved</b> \u2013 filters, dashboards, calculated fields, KPIs and pivot setup. The file contains <b>no data</b>.","ok")};
 $("cfgLoad").onclick=function(){$("cfgFile").click()};
 $("cfgFile").onchange=function(){var f=this.files[0];this.value="";if(!f)return;var r=new FileReader();r.onload=function(){
-  try{var c=JSON.parse(r.result);TYPEOV=c.types||{};
-    if(c.calc)CALC=c.calc.map(function(x){return {name:x.name,formula:x.formula}});
-    if(c.kpis){KPIS=c.kpis.map(function(k){k.id=k.id||UID++;if(k.id>=UID)UID=k.id+1;return k})}if(DATA.length)retype();
-    FILTERS=(c.filters||[]).map(function(o){o.id=UID++;o.sel=o.sel?new Set(o.sel):null;return o});
-    if(c.dashboards){DASH=c.dashboards.map(function(d){d.id=UID++;(d.widgets||[]).forEach(function(w){w.id=UID++});return d});CUR=0;CMP.on=false}
-    if(c.pivot)Object.assign(PV,c.pivot,{collapsed:new Set()});
-    if(DATA.length){sanitize();renderFilters();showTab(TAB);applyAll()}status("<b>Layout loaded</b> - filters, dashboards and pivot restored"+(DATA.length?"":" (they will apply once you load data)"),"ok")}
+  try{var rp=applyCfg(JSON.parse(r.result));
+    if(DATA.length){renderFilters();showTab(TAB);applyAll()}
+    status("<b>Layout loaded</b> - filters, dashboards, KPIs and pivot restored"+(DATA.length?missingText(rp):" (they will apply once you load data)")+(rp.newer?" &middot; this file was made by a newer version, some settings may be ignored":""),rp.missing.length?"err":"ok")}
   catch(err){status("Could not read the layout file: "+esc(err.message),"err")}};r.readAsText(f)};
 
+/* ---- named templates (layout only, stored in this browser) ---- */
+var TPL_KEY="dashboardLab.templates.v1";
+function tplAll(){try{return JSON.parse(localStorage.getItem(TPL_KEY)||"{}")||{}}catch(e){return {}}}
+function tplStore(o){try{localStorage.setItem(TPL_KEY,JSON.stringify(o));return true}catch(e){return false}}
+function openTemplates(){
+  var m=h("div",{class:"modal"}),box=h("div",{class:"box"}),list=h("div");
+  var nm=h("input",{type:"text",placeholder:"Template name, e.g. Monthly revenue review",style:"flex:1;min-width:220px"});
+  function draw(){
+    list.innerHTML="";var all=tplAll(),names=Object.keys(all).sort(function(a,b){return (all[b].saved||0)-(all[a].saved||0)});
+    if(!names.length)list.appendChild(h("div",{class:"empty",text:"No templates saved in this browser yet."}));
+    names.forEach(function(n){var c=all[n].layout,d=new Date(all[n].saved||0);
+      list.appendChild(h("div",{class:"krow"},[h("div",{class:"crow"},[h("b",{text:n}),h("span",{class:"cst",text:(c.dashboards||[]).length+" dashboard(s) \u00b7 "+(c.filters||[]).length+" filter(s) \u00b7 "+(c.kpis||[]).length+" KPI(s) \u00b7 "+(c.calc||[]).length+" calculated field(s) \u00b7 saved "+d.toLocaleDateString()}),h("span",{class:"sp"}),
+        h("button",{class:"sm primary",text:"Apply",onclick:function(){
+          try{var rp=applyCfg(JSON.parse(JSON.stringify(c)));document.body.removeChild(m);if(DATA.length){renderFilters();showTab(TAB==="help"?"dash":TAB);applyAll()}
+            status("<b>Template \u201c"+esc(n)+"\u201d applied</b>"+(DATA.length?missingText(rp):" (it will apply once you load data)"),rp.missing.length?"err":"ok")}catch(e){status("Could not apply the template: "+esc(e.message),"err")}}}),
+        h("button",{class:"sm",text:"Overwrite with current",onclick:function(){if(!confirm("Replace template \u201c"+n+"\u201d with the current layout?"))return;var a=tplAll();a[n]={layout:cfgOut(),saved:Date.now()};if(!tplStore(a))alert("This browser would not store the template.");draw()}}),
+        h("button",{class:"sm ghost",text:"Delete",onclick:function(){var a=tplAll();delete a[n];tplStore(a);draw()}})])]))});
+  }
+  box.appendChild(h("div",{style:"display:flex;justify-content:space-between;align-items:center"},[h("h3",{text:"Templates",style:"margin:0"}),h("button",{text:"Close",onclick:function(){document.body.removeChild(m)}})]));
+  box.appendChild(h("div",{class:"hintbox",style:"margin:8px 0",html:"A template remembers your <b>filters, dashboards, calculated fields, KPIs and pivot set-up under a name</b>. It contains <b>no data</b>. It is stored only in this browser &ndash; use <i>Save layout</i> to carry the same thing to another computer. Applying a template to a new file works when the field names match; any that do not are listed."}));
+  box.appendChild(h("div",{class:"crow"},[nm,h("button",{class:"primary sm",text:"Save current layout as template",onclick:function(){
+    var n=nm.value.trim();if(!n){nm.focus();return}var a=tplAll();if(a[n]&&!confirm("A template called \u201c"+n+"\u201d exists. Replace it?"))return;
+    a[n]={layout:cfgOut(),saved:Date.now()};if(!tplStore(a)){alert("This browser would not store the template (storage is blocked). Use Save layout instead.");return}nm.value="";draw()}})]));
+  box.appendChild(list);m.appendChild(box);document.body.appendChild(m);draw();
+}
+
+$("tplBtn").onclick=openTemplates;
 $("helpBtn").onclick=function(){showTab("help")};
 renderHelp();
 
@@ -1539,7 +1889,7 @@ function sampleRows(){
 }
 
 /* ============ wiring ============ */
-$("modeSeg").onclick=function(e){var v=e.target.dataset.v;if(!v)return;MODE=v;[].forEach.call($("modeSeg").children,function(b){b.classList.toggle("on",b.dataset.v===v)});$("dedupWrap").hidden=v!=="append"};
+$("modeSeg").onclick=function(e){var v=e.target.dataset.v;if(!v)return;MODE=v;[].forEach.call($("modeSeg").children,function(b){b.classList.toggle("on",b.dataset.v===v)});$("dedupWrap").hidden=v!=="append";$("strictWrap").hidden=v!=="append"};
 $("upload").onclick=$("upload2").onclick=function(){$("file").click()};
 $("file").onchange=function(){var fs=this.files;handleFiles(fs);this.value=""};
 $("sample").onclick=$("sample2").onclick=function(){loadRowsDirect(sampleRows(),"Sample data")};
@@ -1549,11 +1899,173 @@ $("addFilter").onclick=function(e){
   s.addEventListener("input",draw);draw();openPop(a,h("div",{},[s,ol]));s.focus();
 };
 $("suggest").onclick=function(){suggestFilters(false)};
-$("clearFilters").onclick=function(){FILTERS.forEach(function(f){f.sel=null;f.min=f.max=null;f.from=f.to="";f.q=""});renderFilters();applyAll()};
+$("clearFilters").onclick=function(){FILTERS.forEach(function(f){f.sel=null;f.off=null;f.neg=false;f.pats=null;f.min=f.max=null;f.from=f.to="";f.q=""});renderFilters();applyAll()};
 $("removeFilters").onclick=function(){FILTERS=[];closePop();renderFilters();applyAll()};
 ["dragenter","dragover"].forEach(function(ev){window.addEventListener(ev,function(e){if(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).indexOf("Files")>=0){e.preventDefault();document.body.classList.add("drag")}})});
 ["dragleave","drop"].forEach(function(ev){window.addEventListener(ev,function(e){if(ev==="drop"){if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();handleFiles(e.dataTransfer.files)}document.body.classList.remove("drag")}else if(!e.relatedTarget)document.body.classList.remove("drag")})});
 renderFilters();
+
+/* ============ export final HTML / viewer / print ============ */
+var VMETA={title:"Dashboard Lab",asof:""};
+function crcTable(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t}
+var CRCT=null;function crc32(u8){if(!CRCT)CRCT=crcTable();var c=0xFFFFFFFF;for(var i=0;i<u8.length;i++)c=CRCT[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function deflateRaw(u8){var cs=new CompressionStream("deflate-raw"),w=cs.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(cs.readable).arrayBuffer())}
+async function makeZip(name,text){
+  var enc=new TextEncoder(),data=enc.encode(text),nm=enc.encode(name),crc=crc32(data),comp=data,method=0;
+  try{if(typeof CompressionStream!=="undefined"){var z=await deflateRaw(data);if(z.length<data.length){comp=z;method=8}}}catch(e){}
+  var d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
+  function u16(v){return [v&255,(v>>>8)&255]}function u32(v){return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255]}
+  var lh=[].concat(u32(0x04034b50),u16(20),u16(0x0800),u16(method),u16(tm),u16(dt),u32(crc),u32(comp.length),u32(data.length),u16(nm.length),u16(0));
+  var cd=[].concat(u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(method),u16(tm),u16(dt),u32(crc),u32(comp.length),u32(data.length),u16(nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(0));
+  var off=lh.length+nm.length+comp.length,cdl=cd.length+nm.length;
+  var end=[].concat(u32(0x06054b50),u16(0),u16(0),u16(1),u16(1),u32(cdl),u32(off),u16(0));
+  return new Blob([new Uint8Array(lh),nm,comp,new Uint8Array(cd),nm,new Uint8Array(end)],{type:"application/zip"});
+}
+function encCell(v){return v instanceof Date?{"$d":iso(v)}:v}
+function decCell(v){if(v&&typeof v==="object"&&v.$d){var p=v.$d.split("-");return new Date(+p[0],+p[1]-1,+p[2])}return v}
+function buildViewerHtml(opt){
+  var idx=new Map(),rows;
+  if(opt.filteredOnly){DATA.forEach(function(r,i){idx.set(r,i)});rows=FILT.map(function(r){return RAW[idx.get(r)]})}else rows=RAW;
+  var cfg=JSON.parse(JSON.stringify(cfgOut()));
+  var payload={v:1,meta:{title:opt.title,asof:opt.asof,exported:new Date().toISOString(),scope:opt.filteredOnly?"filtered rows":"all rows"},
+    cols:COLN.slice(),rows:rows.map(function(r){return COLN.map(function(c){return encCell(r[c])})}),
+    cfg:cfg,view:{tab:(TAB==="def"||TAB==="help")?"dash":TAB,cur:CUR,cmp:{on:CMP.on,b:CMP.b},pvc:Array.from(PV.collapsed)}};
+  var json=JSON.stringify(payload).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");
+  var src=SRC;
+  var at=src.indexOf("<scr"+"ipt");if(at<0)throw new Error("Could not find the script block to build the viewer");
+  var html="<!DOCTYPE html>\n"+src.slice(0,at)+'<scr'+'ipt type="application/json" id="viewer'+'data">'+json+"<\/script>\n"+src.slice(at);
+  return html.replace(/<title>[\s\S]*?<\/title>/,"<title>"+esc(opt.title)+"</title>");
+}
+var WARN="This file contains your data. Share it only through approved channels, and don't commit it to the public repo.";
+function openExport(){
+  if(!DATA.length){status("Load some data first.","err");return}
+  var m=h("div",{class:"modal"}),box=h("div",{class:"box",style:"max-width:620px"});
+  var title=h("input",{type:"text",value:VMETA.title&&VMETA.title!=="Dashboard Lab"?VMETA.title:"Dashboard",style:"width:100%"});
+  var asof=h("input",{type:"text",value:"As of "+new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}),style:"width:100%"});
+  var sc="exp_scope";
+  var all=h("input",{type:"radio",name:sc,checked:true}),flt=h("input",{type:"radio",name:sc});
+  var fmtS=sel([["html","HTML (.html) \u2013 recommended"],["htm","HTML renamed (.htm)"],["zip","Zip (.zip) containing the .html"]],"html",function(){});
+  var fl=filtersText();
+  box.appendChild(h("div",{style:"display:flex;justify-content:space-between;align-items:center"},[h("h3",{text:"Export final HTML",style:"margin:0"}),h("button",{text:"Close",onclick:function(){document.body.removeChild(m)}})]));
+  box.appendChild(h("div",{class:"hintbox",style:"margin:8px 0",html:"<b>"+esc(WARN)+"</b><br>The file is a <b>read-only viewer</b> that opens on the view you have now (selected dashboard, compare view, filters, KPIs, calculated fields, pivot). It works offline and makes no network calls. Layout files and templates, in contrast, contain no data."}));
+  box.appendChild(h("label",{class:"fld"},["Title shown at the top",title]));
+  box.appendChild(h("label",{class:"fld",style:"margin-top:8px"},["\u201cAs of\u201d note",asof]));
+  box.appendChild(h("div",{style:"margin:10px 0 4px;font-weight:600",text:"Data to include"}));
+  box.appendChild(h("label",{class:"mode",style:"display:block"},[all," All "+nfI.format(RAW.length)+" rows (the viewer\u2019s own filters still start as you have them now)"]));
+  box.appendChild(h("label",{class:"mode",style:"display:block"},[flt," Only the "+nfI.format(FILT.length)+" rows that pass the current filters"+(fl?" ("+fl+")":"")]));
+  box.appendChild(h("label",{class:"fld",style:"margin-top:10px"},["File format",fmtS]));
+  box.appendChild(h("div",{class:"hint",text:"The .htm and .zip options are only fallbacks for mail systems that refuse .html. Use them only where your organisation\u2019s policy allows; do not use them to get around a security block."}));
+  var go=h("button",{class:"primary",text:"Export",style:"margin-top:12px",onclick:async function(){
+    go.disabled=true;
+    try{
+      var o={title:title.value.trim()||"Dashboard",asof:asof.value.trim(),filteredOnly:flt.checked},html=buildViewerHtml(o),
+        base="Dashboard_"+o.title.replace(/[^A-Za-z0-9 _.-]+/g,"").trim().replace(/\s+/g,"_").slice(0,40)+"_"+iso(new Date()),f=fmtS.value;
+      if(f==="zip")download(await makeZip(base+".html",html),base+".zip");
+      else download(new Blob([html],{type:"text/html"}),base+"."+f);
+      document.body.removeChild(m);
+      status("<b>Exported "+esc(base)+"."+(f==="zip"?"zip":f)+"</b> &middot; "+nfI.format(o.filteredOnly?FILT.length:RAW.length)+" rows embedded &middot; <b style='color:var(--over)'>"+esc(WARN)+"</b>","ok");
+    }catch(e){go.disabled=false;alert("Could not build the file: "+(e.message||e))}
+  }});
+  box.appendChild(go);m.appendChild(box);document.body.appendChild(m);
+}
+$("exportBtn").onclick=openExport;
+/* print */
+function fillPrintHeader(){
+  var fl=filtersText();
+  $("printhdr").innerHTML="<b class='t'>"+esc(VMETA.title||"Dashboard Lab")+"</b>"+(VMETA.asof?esc(VMETA.asof)+" &middot; ":"")+"Printed "+esc(new Date().toLocaleString("en-GB"))+" &middot; "+nfI.format(FILT.length)+" of "+nfI.format(DATA.length)+" rows"+(fl?"<br>Filters: "+esc(fl):"<br>Filters: none");
+}
+function printNow(){if(!DATA.length){status("Load some data first.","err");return}if(TAB==="def"||TAB==="help"){showTab("dash");renderTab()}fillPrintHeader();setTimeout(function(){window.print()},60)}
+$("printBtn").onclick=printNow;
+window.addEventListener("beforeprint",function(){if(DATA.length){fillPrintHeader();Object.keys(CH).forEach(function(k){try{CH[k].resize()}catch(e){}})}});
+window.addEventListener("afterprint",function(){Object.keys(CH).forEach(function(k){try{CH[k].resize()}catch(e){}})});
+/* viewer boot */
+function bootViewer(p){
+  VIEWER=true;document.body.classList.add("viewer");
+  VMETA=p.meta||VMETA;
+  COLN=p.cols.slice();RAW=p.rows.map(function(a){var o={};for(var i=0;i<COLN.length;i++)o[COLN[i]]=decCell(a[i]);return o});
+  FILES=[{name:"embedded data",rows:RAW.length,mode:"replace",skipped:0}];
+  TYPEOV=(p.cfg&&p.cfg.types)||{};retype();
+  var rp=applyCfg(JSON.parse(JSON.stringify(p.cfg)));
+  var v=p.view||{};CUR=Math.min(Math.max(0,v.cur||0),DASH.length-1);if(v.cmp&&v.cmp.on&&DASH.length>1){CMP.on=true;CMP.b=v.cmp.b}PV.collapsed=new Set(v.pvc||[]);
+  document.title=VMETA.title;
+  document.querySelector("header h1").textContent=VMETA.title;
+  document.querySelector("header .sub").innerHTML=(VMETA.asof?"<b>"+esc(VMETA.asof)+"</b> &middot; ":"")+"Read-only viewer &middot; "+nfI.format(RAW.length)+" rows ("+esc(VMETA.scope||"")+")";
+  var bn=h("div",{class:"vbanner",html:"This is a read-only view. Use the filters, tabs, pivot expand/collapse, click a chart, pivot cell or KPI to see its rows, and the export buttons. <b>"+esc(WARN)+"</b>"});
+  $("status").parentNode.insertBefore(bn,$("status"));
+  $("empty").hidden=true;$("filterbar").hidden=false;$("tabs").hidden=false;
+  renderFilters();
+  var tab=v.tab||"dash";if(["dash","pivot","data"].indexOf(tab)<0)tab="dash";
+  showTab(tab);applyAll();
+  $("dsum").textContent=nfI.format(RAW.length)+" rows \u00b7 "+COLN.length+" cols";$("dsum").className="badge live";
+}
+(function(){var vd=document.getElementById("viewerdata");if(vd){try{bootViewer(JSON.parse(vd.textContent))}catch(e){document.body.insertAdjacentHTML("afterbegin","<div style='padding:20px;color:#a00'>Could not open this file: "+esc(e.message||e)+"</div>")}}})();
+
+
+/* ============ remembered data (IndexedDB) + layout autosave ============ */
+var PREF_KEY="dashboardLab.remember",AUTO_KEY="dashboardLab.autosave.v1",PENDING=null,RESTORING=false,LASTAUTO="",SAVET=null,AUTO_OFF=false;
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function idbOpen(){return new Promise(function(res,rej){if(typeof indexedDB==="undefined"){rej(new Error("IndexedDB not available"));return}var r;try{r=indexedDB.open("dashboardLab",1)}catch(e){rej(e);return}r.onupgradeneeded=function(){r.result.createObjectStore("kv")};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error||new Error("IndexedDB error"))};r.onblocked=function(){rej(new Error("blocked"))}})}
+function idbDo(mode,fn){return idbOpen().then(function(db){return new Promise(function(res,rej){var tx=db.transaction("kv",mode),out;try{out=fn(tx.objectStore("kv"))}catch(e){db.close();rej(e);return}tx.oncomplete=function(){db.close();res(out&&out.result!==undefined?out.result:undefined)};tx.onerror=tx.onabort=function(){db.close();rej(tx.error||new Error("storage refused"))}})})}
+function idbPut(k,v){return idbDo("readwrite",function(s){return s.put(v,k)})}
+function idbGet(k){return idbDo("readonly",function(s){return s.get(k)})}
+function idbDel(k){return idbDo("readwrite",function(s){return s.delete(k)})}
+function rememberOn(){return lsGet(PREF_KEY)==="1"}
+function persistSoon(){if(VIEWER||RESTORING||!rememberOn()||!RAW.length)return;clearTimeout(SAVET);SAVET=setTimeout(persistData,800)}
+function persistData(){
+  if(!rememberOn()||!RAW.length)return Promise.resolve();
+  return idbPut("data",{cols:COLN.slice(),rows:RAW,files:FILES,saved:Date.now()}).then(function(){var el=$("remember");if(el)el.title="Saved "+nfI.format(RAW.length)+" rows on this device at "+new Date().toLocaleTimeString()}).catch(function(e){
+    lsSet(PREF_KEY,"0");$("remember").checked=false;
+    status("<b>Could not remember the data in this browser</b> ("+esc(e&&e.message||"storage refused")+"). Carrying on without it \u2013 everything else works as normal.","err")})
+}
+function autosaveLayout(force){
+  if(VIEWER||RESTORING||AUTO_OFF||!DATA.length)return;
+  var s;try{s=JSON.stringify(cfgOut())}catch(e){return}
+  if(!force&&s===LASTAUTO)return;
+  if(lsSet(AUTO_KEY,JSON.stringify({layout:JSON.parse(s),saved:Date.now()})))LASTAUTO=s;
+}
+setInterval(function(){autosaveLayout(false)},3000);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")autosaveLayout(false)});
+window.addEventListener("beforeunload",function(){autosaveLayout(false)});
+function clearSavedAll(){
+  clearTimeout(SAVET);AUTO_OFF=true;lsDel(AUTO_KEY);LASTAUTO="";lsSet(PREF_KEY,"0");$("remember").checked=false;
+  return idbDel("data").catch(function(){}).then(function(){status("<b>Saved data cleared.</b> This browser no longer holds any remembered data or autosaved layout. The data currently on screen stays until you close or refresh the page.","ok")});
+}
+$("remember").onchange=function(){
+  if($("remember").checked){
+    lsSet(PREF_KEY,"1");
+    if(!RAW.length){status("<b>Remember data is on.</b> Data you load from now on stays in this browser, on this device only, until you click Clear saved data.","ok");return}
+    persistData().then(function(){if(rememberOn())status("<b>Remembering "+nfI.format(RAW.length)+" rows in this browser.</b> They stay on this device only (nothing is uploaded) and will be here after a refresh. Use <i>Clear saved data</i> to remove them.","ok")});
+  }else{lsSet(PREF_KEY,"0");idbDel("data").catch(function(){});status("Remembered data removed from this browser.","ok")}
+};
+$("clearSaved").onclick=function(){if(confirm("Delete the data and layout remembered by this browser?"))clearSavedAll()};
+async function restoreSession(){
+  if(VIEWER)return;
+  $("remember").checked=rememberOn();
+  var lay=null,saved=lsGet(AUTO_KEY);
+  try{if(saved)lay=JSON.parse(saved)}catch(e){}
+  var rec=null;
+  if(rememberOn()){try{rec=await idbGet("data")}catch(e){status("<b>Could not read the data remembered by this browser</b> ("+esc(e&&e.message||"storage refused")+"). Carrying on without it.","err")}}
+  RESTORING=true;
+  try{
+    if(rec&&rec.rows&&rec.rows.length){
+      COLN=rec.cols.slice();RAW=rec.rows;FILES=rec.files||[{name:"remembered data",rows:RAW.length,mode:"replace",skipped:0}];
+      var rp=null;
+      if(lay&&lay.layout){TYPEOV=lay.layout.types||{};retype();rp=applyCfg(JSON.parse(JSON.stringify(lay.layout)))}
+      finishIngest();
+      status("<b>Restored "+nfI.format(RAW.length)+" rows remembered by this browser</b> (saved "+esc(new Date(rec.saved||0).toLocaleString("en-GB"))+")"+(rp?" and your last layout"+missingText(rp):"")+". Data stays on this device only; use <i>Clear saved data</i> to remove it.","ok");
+    }else if(lay&&lay.layout){
+      applyCfg(JSON.parse(JSON.stringify(lay.layout)));PENDING=lay.layout;
+      status("Your last layout was restored (no data). It will apply as soon as you load a file. <a href='#' id='dropAuto'>Start fresh instead</a>","ok");
+      var da=$("dropAuto");if(da)da.onclick=function(e){e.preventDefault();lsDel(AUTO_KEY);location.reload()};
+    }
+  }catch(e){status("Could not restore your last session ("+esc(e.message||e)+"). Starting fresh.","err");lsDel(AUTO_KEY)}
+  RESTORING=false;
+  if(DATA.length)LASTAUTO=JSON.stringify(cfgOut());
+}
+if(!VIEWER)restoreSession();
+
 window.__app={tplCount:function(){return Object.keys(TPL).length},cfg:function(){return JSON.stringify(cfgOut())},state:function(){return {rows:RAW.length,cols:COLN.slice(),types:COLS.map(function(c){return c.name+":"+c.type}),filt:FILT.length,files:FILES}}};
 })();
 </script>
