@@ -111,6 +111,22 @@ tr:hover td{background:#f7faff}
 .zone.over{background:#e4edfb;border-color:var(--act)}
 .zone h4{margin:0 0 3px;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
 .dropzone{border:2px dashed #9fb3d1;border-radius:14px;padding:50px 20px;text-align:center;background:#fafcff}
+.kpi.k .v{font-size:24px}.kpi.k .s{min-height:30px}.kpi .sp-w{margin-top:4px}
+.spark{display:block}.spark polyline{stroke:var(--act)}.spark circle{fill:var(--act)}.spark.good polyline{stroke:var(--ok)}.spark.good circle{fill:var(--ok)}.spark.bad polyline{stroke:var(--over)}.spark.bad circle{fill:var(--over)}
+.defcard{margin-bottom:14px}.defcard h3{margin:0 0 2px}
+.crow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.crow .cname{width:210px}.crow .cform{flex:1;min-width:260px;font-family:ui-monospace,Consolas,monospace;font-size:13px}.crow .ctg{width:110px}
+.crow label{display:flex;flex-direction:column;font-size:11.5px;color:var(--mute);gap:2px}
+.crow .fp{max-width:170px}.cst{font-size:12px;color:var(--mute)}.cst.good{color:var(--ok)}.cst.bad{color:var(--over)}
+.krow{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;background:#fbfcfe}
+.hintbox{background:#fffbea;border:1px solid #f0e2a6;border-radius:10px;padding:10px 14px;font-size:13px}.hintbox summary{cursor:pointer;font-weight:600}
+.hintbox code,.help code{background:#eef2f8;border-radius:4px;padding:1px 5px;font-size:12.5px}
+.help{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start}
+.htoc{position:sticky;top:10px;display:flex;flex-direction:column;gap:2px}
+.htoc a{padding:6px 10px;border-radius:8px;color:var(--mute);text-decoration:none;font-weight:600;font-size:13px}.htoc a:hover{background:var(--soft);color:var(--accent)}
+.hsec{margin-bottom:14px}.hsec h3{margin:0 0 8px;color:var(--accent)}.hsec h4{margin:14px 0 4px;color:var(--mute)}
+.hsec li{margin:4px 0}.ht{width:100%;border-collapse:collapse;font-size:13px}.ht td{border-top:1px solid var(--line);padding:5px 8px;vertical-align:top}.ht .mut{color:var(--mute)}
+@media (max-width:900px){.help{grid-template-columns:1fr}.htoc{position:static;flex-direction:row;flex-wrap:wrap}}
 .dstrip{padding-bottom:8px;border-bottom:1px solid var(--line)}
 .dchip{border-radius:999px;padding:5px 14px;font-weight:600;color:var(--mute)}
 .dchip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -160,6 +176,7 @@ body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;backgroun
     <input type="file" id="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt,.tsv" hidden>
     <button class="primary" id="upload">&#8679; Upload Excel / CSV</button>
     <button id="sample">Load sample</button>
+    <button id="helpBtn" title="How to use this tool">? Help</button>
     <button id="cfgSave" title="Download filters, widgets and pivot setup as a file">Save layout</button>
     <button id="cfgLoad" title="Re-apply a saved layout">Load layout</button>
     <input type="file" id="cfgFile" accept=".json" hidden>
@@ -180,7 +197,7 @@ body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;backgroun
 </section>
 
 <nav class="tabs" id="tabs" hidden>
-  <button data-t="dash" class="on">Dashboard</button><button data-t="pivot">Pivot table</button><button data-t="data">Data</button>
+  <button data-t="dash" class="on">Dashboard</button><button data-t="def">Fields &amp; KPIs</button><button data-t="pivot">Pivot table</button><button data-t="data">Data</button><button data-t="help" style="margin-left:auto">? Help</button>
 </nav>
 
 <div id="empty" class="dropzone">
@@ -193,6 +210,14 @@ body.drag::after{content:"Drop file(s) to load";position:fixed;inset:0;backgroun
   <div class="bar dstrip" id="dstrip"></div>
   <div class="hint" style="margin:-4px 0 10px">Build several dashboards on the same data, give each different fields, then use <b>Compare side by side</b> to see which view works best. Filters above apply to all of them.</div>
   <div id="panes" class="panes"></div>
+</div>
+
+<div id="tab-def" hidden>
+  <div id="deflist"></div>
+</div>
+
+<div id="tab-help" hidden>
+  <div id="helpbody" class="help"></div>
 </div>
 
 <div id="tab-pivot" hidden>
@@ -313,6 +338,7 @@ function retype(){
   DATA=RAW.map(function(r){var o={};for(var i=0;i<COLN.length;i++){var c=COLN[i];o[c]=coerce(r[c],types[c])}return o});
   COLN.forEach(function(c){if(types[c]==="date")["Year","Quarter","Month"].forEach(function(g){var n=c+" ["+g+"]";COLS.push({name:n,type:"text",derived:true,of:c,g:g});for(var i=0;i<DATA.length;i++)DATA[i][n]=dpart(DATA[i][c],g)})});
   COLS.forEach(function(c){FIELD[c.name]=c});
+  applyCalc();
 }
 function tf(f){return FIELD[f]?FIELD[f].type:"text"}
 function gk(v){if(v===null||v===undefined)return "(blank)";if(v instanceof Date)return iso(v);return String(v)}
@@ -389,11 +415,12 @@ function loadRowsDirect(rows,name){var sk=merge(rows,MODE==="replace"?"replace":
 function finishIngest(){
   var firstLoad=!DATA.length&&!FILTERS.length;
   retype();sanitize();
+  if(!KPIS.length&&firstLoad)KPIS=suggestKpis();
   if(!FILTERS.length&&firstLoad)suggestFilters(true);
   if(!DASH.length)newDash("exec");
   if(!PV.rows.length&&!PV.vals.length)pivotDefaults();
   renderFilters();$("empty").hidden=true;$("filterbar").hidden=false;$("tabs").hidden=false;
-  DT.page=0;showTab(TAB);applyAll();
+  DT.page=0;if(TAB==="help")TAB="dash";showTab(TAB);applyAll();
   var up=FILES.map(function(f){return f.name}).filter(function(v,i,a){return a.indexOf(v)===i});
   $("dsum").textContent=nfI.format(RAW.length)+" rows \u00b7 "+COLN.length+" cols \u00b7 "+up.length+" file"+(up.length>1?"s":"");$("dsum").className="badge live";$("dsum").title=up.join(", ");
 }
@@ -522,9 +549,10 @@ function applyAll(){
 }
 
 /* ============ tabs ============ */
-function showTab(t){TAB=t;["dash","pivot","data"].forEach(function(x){$("tab-"+x).hidden=(x!==t)||!DATA.length});
+function showTab(t){TAB=t;["dash","pivot","def","data","help"].forEach(function(x){$("tab-"+x).hidden=(x!==t)||(x!=="help"&&!DATA.length)});
+  $("empty").hidden=DATA.length>0||t==="help";$("tabs").hidden=!DATA.length&&t!=="help";
   [].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===t)})}
-function renderTab(){if(!DATA.length)return;if(TAB==="dash")renderDash();else if(TAB==="pivot")renderPivot();else renderData()}
+function renderTab(){if(!DATA.length)return;if(TAB==="dash")renderDash();else if(TAB==="pivot")renderPivot();else if(TAB==="def")renderDef();else if(TAB==="data")renderData()}
 $("tabs").onclick=function(e){var t=e.target.dataset.t;if(!t)return;showTab(t);renderTab()};
 
 /* ============ dashboards ============ */
@@ -534,6 +562,7 @@ var RULES=[["above-bad","Above compare = bad (e.g. costs)"],["above-good","Above
 var ANY=["text","date","num"],TD=["text","date"];
 var TPL={
  kpi:{g:"KPIs",n:"KPI cards",d:"Headline totals, averages and counts",ic:"123",spec:[["ml"]]},
+ kpis:{g:"KPIs",n:"KPI scorecard",d:"Your defined KPIs with targets, status colours and trend",ic:"\u25ce",spec:[["kp"],["c","spark","Trend line + vs previous period"]]},
  kpivar:{g:"KPIs",n:"KPIs with variance",d:"Measure vs compare: variance, variance %, ratio",ic:"\u00b1",spec:[["m","value","Measure"],["m","value2","Compare to"],["r"]]},
  bar:{g:"Comparison",n:"Column / bar chart",d:"Compare a value across categories",ic:"\u2587\u2585\u2583",spec:[["f","axis","Axis (categories)",ANY],["m","value","Data (value)"],["f","series","Split by (optional)",TD,1],["n","top","Top N"],["s","sort","Sort",SORTS],["s","orient","Direction",[["v","Vertical columns"],["h","Horizontal bars"]]]]},
  stack:{g:"Comparison",n:"Stacked columns",d:"Category split by a second field",ic:"\u2588\u2593\u2592",spec:[["f","axis","Axis (categories)",ANY],["m","value","Data (value)"],["f","series","Stack by",TD,1],["n","top","Top N"],["s","sort","Sort",SORTS],["s","orient","Direction",[["v","Vertical columns"],["h","Horizontal bars"]]],["c","stack","Stacked"]]},
@@ -556,17 +585,24 @@ var TPL={
  table:{g:"Tables",n:"Summary table",d:"Group by a field with several measures",ic:"\u25a4",spec:[["f","axis","Group by",ANY],["f","axis2","then by (optional)",ANY,1],["ml"],["c","bars","Data bars"]]}
 };
 var RECIPES=[
- {k:"exec",n:"Executive overview",d:"KPIs with variance, trend, ranking, composition, detail table",ws:[["kpivar"],["combo"],["rank"],["donut"],["table"]]},
+ {k:"exec",n:"Executive overview",d:"KPI scorecard, variance, trend, ranking, composition, detail table",ws:[["kpis"],["kpivar"],["combo"],["rank"],["donut"],["table"]]},
  {k:"vs",n:"Plan vs actual (two measures)",d:"Variance KPIs, combo, variance bars, bullets, matrix",ws:[["kpivar"],["combo"],["variance"],["bullet"],["heat"]]},
  {k:"trend",n:"Trend explorer",d:"Line, area, small multiples and a category \u00d7 period matrix",ws:[["line"],["area"],["multiples"],["heat",{rows:"@cat1",cols:"@date"}]]},
  {k:"comp",n:"Composition & mix",d:"Treemap, donut, stacked columns, Pareto",ws:[["treemap"],["donut"],["stack"],["pareto"]]},
  {k:"dist",n:"Distribution & relationships",d:"Histogram, scatter, bubble and a table",ws:[["hist"],["scatter"],["bubble"],["table"]]},
  {k:"rank",n:"Ranking & funnel",d:"Top N, bottom N, funnel, waterfall",ws:[["rank"],["rank",{title:"Bottom N ranking",sort:"vala"}],["funnel"],["waterfall"]]},
  {k:"matrix",n:"Matrix / cross-tab",d:"Category \u00d7 category heat map, stacked view and table",ws:[["heat"],["stack"],["table",{axis2:"@cat2"}]]},
+ {k:"score",n:"KPI scorecard",d:"Your KPIs with targets and trends, plus a trend and a ranking",ws:[["kpis"],["line"],["rank"]]},
  {k:"blank",n:"Blank dashboard",d:"Start empty and add visuals one by one",ws:[]}
 ];
+function pairMeasures(){
+  var ms=measures(),pl=-1,ac=-1;
+  ms.forEach(function(c,i){if(pl<0&&/budget|target|plan|forecast|quota|goal|baseline/i.test(c.name))pl=i;if(ac<0&&/actual|achiev|outturn|result/i.test(c.name))ac=i});
+  if(pl>=0&&ac>=0){var a=ms[ac],p=ms[pl];return {ms:[a,p].concat(ms.filter(function(c){return c!==a&&c!==p})),pair:true}}
+  return {ms:ms,pair:false};
+}
 function newSlots(){
-  var c=cats().filter(function(x){return !x.derived}),dt=dates(),ms=measures(),low=c.slice().sort(function(a,b){return distinct(a.name).size-distinct(b.name).size});
+  var c=cats().filter(function(x){return !x.derived}),dt=dates(),ms=pairMeasures().ms,low=c.slice().sort(function(a,b){return distinct(a.name).size-distinct(b.name).size});
   var cat1=c[0]?c[0].name:"",cat2=((low.filter(function(x){var n=distinct(x.name).size;return x.name!==cat1&&n>=3&&n<=10})[0])||(low.filter(function(x){return x.name!==cat1})[0])||{}).name||"";
   return {cat1:cat1,cat2:cat2,date:dt[0]?dt[0].name:"",grain:"Month",
     measure:ms[0]?{field:ms[0].name,agg:"sum"}:{field:"*",agg:"count"},
@@ -574,6 +610,7 @@ function newSlots(){
 }
 var WDEF={
  kpi:function(){return {w:2,measures:[{field:"*",agg:"count",label:"Rows"},{field:"@measure",agg:"sum",label:""},{field:"@measure2",agg:"sum",label:""}]}},
+ kpis:function(){return {w:2,ids:[],spark:true,axis:"@date"}},
  kpivar:function(){return {w:2,value:{field:"@measure",agg:"sum"},value2:{field:"@measure2",agg:"sum"},rule:"above-bad"}},
  bar:function(){return {axis:"@cat1",value:{field:"@measure",agg:"sum"},series:"",top:10,sort:"val",orient:"v"}},
  stack:function(){return {axis:"@cat1",series:"@cat2",value:{field:"@measure",agg:"sum"},top:10,sort:"val",orient:"v",stack:true}},
@@ -616,6 +653,7 @@ function sanitizeDash(){
     d.widgets.forEach(function(w){
       ["axis","axis2","series","x","y","rows","cols"].forEach(function(k){if(w[k]&&w[k][0]!=="@"&&!FIELD[w[k]])w[k]=""});
       ["value","value2","value3"].forEach(function(k){var m=w[k];if(m&&m.field[0]!=="@"&&m.field!=="*"&&!FIELD[m.field])w[k]={field:"*",agg:"count"}});
+      if(w.ids)w.ids=w.ids.filter(function(id){return KPIS.some(function(k){return k.id===id})});
       if(w.measures)w.measures.forEach(function(m){if(m.field[0]!=="@"&&m.field!=="*"&&!FIELD[m.field]){m.field="*";m.agg="count"}});
     });
   });
@@ -666,6 +704,7 @@ function cfgControls(w,redraw){
     else if(k==="n"){var i=h("input",{type:"number",min:1,value:w[sp[1]]});i.addEventListener("change",function(){w[sp[1]]=Math.max(1,+i.value||10);redraw()});P.push(L(sp[2],i))}
     else if(k==="s")P.push(L(sp[2],sel(sp[3],w[sp[1]],function(v){w[sp[1]]=v;redraw()})));
     else if(k==="c"){var c=h("input",{type:"checkbox"});c.checked=!!w[sp[1]];c.addEventListener("change",function(){w[sp[1]]=c.checked;redraw()});P.push(h("label",{style:"flex-direction:row;align-items:center;gap:6px"},[c,sp[2]]))}
+    else if(k==="kp"){var kb=h("div",{class:"wide"},[h("div",{class:"hint",text:"KPIs to show (none ticked = all)"})]);if(!KPIS.length)kb.appendChild(h("div",{class:"hint",text:"No KPIs defined yet \u2013 see the Fields & KPIs tab."}));KPIS.forEach(function(kk){var cb=h("input",{type:"checkbox"});cb.checked=!!(w.ids&&w.ids.indexOf(kk.id)>=0);cb.addEventListener("change",function(){w.ids=KPIS.filter(function(x){return x.id===kk.id?cb.checked:w.ids.indexOf(x.id)>=0}).map(function(x){return x.id});redraw()});kb.appendChild(h("label",{style:"flex-direction:row;align-items:center;gap:6px;display:inline-flex;margin-right:14px"},[cb,kk.name]))});P.push(kb)}
     else if(k==="r")P.push(L("Colour rule",sel(RULES,w.rule||"above-bad",function(v){w.rule=v;redraw()})));
     else if(k==="ml"){
       var ml=h("div",{class:"wide"},[h("div",{class:"hint",text:"Measures"})]);
@@ -746,6 +785,7 @@ function drawWidget(wr,body,d){
       gk1.appendChild(h("div",{class:"kpi"},[h("div",{class:"l",text:m.label||mlabel(m)}),h("div",{class:"v",text:fmt(v)}),h("div",{class:"s",text:filtered?"of "+fmt(all)+" unfiltered ("+(all?(v/all*100).toFixed(1):"0")+"%)":"\u00a0"})]))});
     body.appendChild(gk1);return;
   }
+  if(t==="kpis"){drawKpis(w,body);return}
   if(t==="kpivar"){
     var m1=measureOf(w.value),m2=measureOf(w.value2),v1=aggRows(rows,m1),v2=aggRows(rows,m2),dv=v1-v2,pc=v2?dv/Math.abs(v2)*100:null,ratio=v2?v1/v2*100:null,cl=ruleCls(dv,w.rule);
     body.appendChild(h("div",{class:"kpis"},[
@@ -957,6 +997,382 @@ function openGallery(d){
   m.appendChild(box);document.body.appendChild(m);
 }
 
+/* ============ formulas: calculated fields + KPIs ============ */
+var CALC=[],KPIS=[];
+var FUNCS={IF:[3,3],ABS:[1,1],ROUND:[1,2],MAX:[1,9],MIN:[1,9],AND:[2,9],OR:[2,9],NOT:[1,1],YEAR:[1,1],MONTH:[1,1],DAYS:[2,2],ISBLANK:[1,1],
+  SUM:[1,1],AVG:[1,1],COUNT:[0,1],DISTINCT:[1,1],SUMIF:[2,2],COUNTIF:[1,1],AVGIF:[2,2]};
+var AGGF={SUM:1,AVG:1,COUNT:1,DISTINCT:1,SUMIF:1,COUNTIF:1,AVGIF:1};
+function tokF(s){
+  var t=[],i=0,n=s.length,m;
+  while(i<n){var c=s.charAt(i);
+    if(/\s/.test(c)){i++;continue}
+    if(c==="["){var j=s.indexOf("]",i);if(j<0)throw new Error("Missing ] after a field name");t.push({t:"f",v:s.slice(i+1,j).trim()});i=j+1;continue}
+    if(c==='"'){var j2=s.indexOf('"',i+1);if(j2<0)throw new Error("Missing closing \" in text");t.push({t:"s",v:s.slice(i+1,j2)});i=j2+1;continue}
+    var rest=s.slice(i,i+40);
+    if((m=/^(\d+\.?\d*|\.\d+)/.exec(rest))){t.push({t:"n",v:parseFloat(m[0])});i+=m[0].length;continue}
+    if((m=/^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))){t.push({t:"i",v:m[0].toUpperCase()});i+=m[0].length;continue}
+    var two=s.substr(i,2);
+    if(two===">="||two==="<="||two==="<>"||two==="!="){t.push({t:"o",v:two==="!="?"<>":two});i+=2;continue}
+    if("+-*/()<>=,".indexOf(c)>=0){t.push({t:"o",v:c});i++;continue}
+    throw new Error("Unexpected character \u201c"+c+"\u201d");
+  }
+  return t;
+}
+function parseF(src){
+  var tk=tokF(src||""),p=0;
+  if(!tk.length)throw new Error("Formula is empty");
+  function pk(){return tk[p]}
+  function isO(v){return tk[p]&&tk[p].t==="o"&&tk[p].v===v}
+  function expect(v){if(!isO(v))throw new Error("Expected \u201c"+v+"\u201d");p++}
+  function cmpE(){var l=addE();while(tk[p]&&tk[p].t==="o"&&["<",">","<=",">=","=","<>"].indexOf(tk[p].v)>=0){var op=tk[p++].v;l={k:"b",op:op,l:l,r:addE()}}return l}
+  function addE(){var l=mulE();while(isO("+")||isO("-")){var op=tk[p++].v;l={k:"b",op:op,l:l,r:mulE()}}return l}
+  function mulE(){var l=unE();while(isO("*")||isO("/")){var op=tk[p++].v;l={k:"b",op:op,l:l,r:unE()}}return l}
+  function unE(){if(isO("-")){p++;return {k:"neg",x:unE()}}if(isO("+")){p++;return unE()}return prE()}
+  function prE(){
+    var t=tk[p];if(!t)throw new Error("Formula ends unexpectedly");
+    if(t.t==="n"){p++;return {k:"n",v:t.v}}
+    if(t.t==="s"){p++;return {k:"s",v:t.v}}
+    if(t.t==="f"){p++;return {k:"f",v:t.v}}
+    if(t.t==="o"&&t.v==="("){p++;var e=cmpE();expect(")");return e}
+    if(t.t==="i"){
+      p++;if(!FUNCS[t.v])throw new Error("Unknown function "+t.v+"()");
+      expect("(");var args=[];
+      if(!isO(")")){args.push(cmpE());while(isO(",")){p++;args.push(cmpE())}}
+      expect(")");var f=FUNCS[t.v];
+      if(args.length<f[0]||args.length>f[1])throw new Error(t.v+"() takes "+(f[0]===f[1]?f[0]:f[0]+" to "+f[1])+" argument(s)");
+      return {k:"c",f:t.v,a:args};
+    }
+    throw new Error("Unexpected \u201c"+(t.v)+"\u201d");
+  }
+  var ast=cmpE();if(p<tk.length)throw new Error("Unexpected \u201c"+tk[p].v+"\u201d \u2013 check for a missing operator or comma");
+  return ast;
+}
+function walkF(a,fn){fn(a);if(a.l)walkF(a.l,fn);if(a.r)walkF(a.r,fn);if(a.x)walkF(a.x,fn);if(a.a)a.a.forEach(function(x){walkF(x,fn)})}
+function checkF(ast,mode,upto){
+  var inAgg=0;
+  (function rec(a){
+    if(a.k==="f"&&!FIELD[a.v])throw new Error("Unknown field ["+a.v+"]");
+    if(a.k==="c"){
+      var isAgg=!!AGGF[a.f]||((a.f==="MAX"||a.f==="MIN")&&mode==="agg"&&a.a.length===1);
+      if(isAgg&&mode==="row")throw new Error(a.f+"() adds up many rows, so it belongs in a KPI formula, not a calculated field");
+      if(isAgg&&inAgg)throw new Error("Do not put "+a.f+"() inside another aggregate");
+      if(isAgg){inAgg++;a.a.forEach(rec);inAgg--;return}
+    }
+    if(a.k==="f"&&mode==="agg"&&!inAgg)throw new Error("["+a.v+"] must be inside SUM( ), AVG( ), COUNT( ), MIN( ), MAX( ) \u2026 in a KPI formula");
+    if(a.l)rec(a.l);if(a.r)rec(a.r);if(a.x)rec(a.x);if(a.a)a.a.forEach(rec);
+  })(ast);
+}
+function nz(x){if(x===null||x===undefined)return null;if(typeof x==="number")return isFinite(x)?x:null;if(typeof x==="boolean")return x?1:0;if(x instanceof Date)return +x;return null}
+function truthy(x){return x===true||(typeof x==="number"&&x!==0)}
+function cmpV(op,x,y){
+  if(x===null||y===null)return op==="<>"?x!==y:op==="="?x===y:false;
+  var nx=(typeof x==="number"||x instanceof Date||typeof x==="boolean"),ny=(typeof y==="number"||y instanceof Date||typeof y==="boolean");
+  if(nx&&ny){x=nz(x);y=nz(y)}else{x=String(x instanceof Date?iso(x):x).toLowerCase();y=String(y instanceof Date?iso(y):y).toLowerCase()}
+  return op==="="?x===y:op==="<>"?x!==y:op==="<"?x<y:op==">"?x>y:op==="<="?x<=y:x>=y;
+}
+function evF(a,cx){
+  switch(a.k){
+    case "n":case "s":return a.v;
+    case "f":{var v=cx.row[a.v];return v===undefined?null:v}
+    case "neg":{var x=nz(evF(a.x,cx));return x===null?null:-x}
+    case "b":{
+      var l=evF(a.l,cx),r=evF(a.r,cx);
+      if(a.op==="+"||a.op==="-"||a.op==="*"||a.op==="/"){
+        var p=nz(l),q=nz(r);if(p===null||q===null)return null;
+        if(a.op==="+")return p+q;if(a.op==="-")return p-q;if(a.op==="*")return p*q;return q===0?null:p/q;
+      }
+      return cmpV(a.op,l,r);
+    }
+    case "c":return callF(a,cx);
+  }
+  return null;
+}
+function rowCx(row){return {row:row}}
+function callF(a,cx){
+  var f=a.f,ar=a.a,ev=function(i){return evF(ar[i],cx)};
+  var agg=!!AGGF[f]||((f==="MAX"||f==="MIN")&&cx.rows&&ar.length===1);
+  if(agg){
+    var rows=cx.rows,n=0,s=0,k=0,mn=Infinity,mx=-Infinity,set=new Set();
+    var hasCond=(f==="SUMIF"||f==="COUNTIF"||f==="AVGIF"),ex=hasCond?(f==="COUNTIF"?null:ar[1]):ar[0];
+    for(var i=0;i<rows.length;i++){
+      var rc={row:rows[i]};
+      if(hasCond&&!truthy(evF(ar[0],rc)))continue;
+      if(f==="COUNTIF"){n++;continue}
+      if(f==="COUNT"&&!ex){n++;continue}
+      var v=evF(ex,rc);
+      if(v===null||v===undefined||v==="")continue;
+      if(f==="COUNT"){n++;continue}
+      if(f==="DISTINCT"){set.add(gk(v));continue}
+      var q=nz(v);if(q===null)continue;
+      n++;s+=q;if(q<mn)mn=q;if(q>mx)mx=q;
+    }
+    if(f==="COUNT"||f==="COUNTIF")return n;
+    if(f==="DISTINCT")return set.size;
+    if(f==="SUM"||f==="SUMIF")return n?s:null;
+    if(f==="AVG"||f==="AVGIF")return n?s/n:null;
+    if(f==="MIN")return n?mn:null;
+    if(f==="MAX")return n?mx:null;
+  }
+  switch(f){
+    case "IF":return truthy(ev(0))?ev(1):ev(2);
+    case "ABS":{var x=nz(ev(0));return x===null?null:Math.abs(x)}
+    case "ROUND":{var y=nz(ev(0));if(y===null)return null;var d=ar.length>1?nz(ev(1)):0,m=Math.pow(10,d||0);return Math.round(y*m)/m}
+    case "MAX":case "MIN":{var vs=ar.map(function(_,i){return nz(ev(i))}).filter(function(v){return v!==null});if(!vs.length)return null;return f==="MAX"?Math.max.apply(null,vs):Math.min.apply(null,vs)}
+    case "AND":return ar.every(function(_,i){return truthy(ev(i))});
+    case "OR":return ar.some(function(_,i){return truthy(ev(i))});
+    case "NOT":return !truthy(ev(0));
+    case "YEAR":{var d1=ev(0);return d1 instanceof Date?d1.getFullYear():null}
+    case "MONTH":{var d2=ev(0);return d2 instanceof Date?d2.getMonth()+1:null}
+    case "DAYS":{var a1=ev(0),b1=ev(1);return a1 instanceof Date&&b1 instanceof Date?Math.round((a1-b1)/864e5):null}
+    case "ISBLANK":{var z=ev(0);return z===null||z===undefined||z===""}
+  }
+  return null;
+}
+/* calculated fields: added as numeric columns after the real ones */
+function applyCalc(){
+  CALC.forEach(function(cf){
+    cf.err=null;cf.ok=false;
+    var nm=(cf.name||"").trim();
+    try{
+      if(!nm)throw new Error("Give the field a name");
+      if(FIELD[nm])throw new Error("A field called \u201c"+nm+"\u201d already exists");
+      var ast=parseF(cf.formula);checkF(ast,"row");
+      var vals=new Array(DATA.length),bad=0;
+      for(var i=0;i<DATA.length;i++){var v=evF(ast,{row:DATA[i]});
+        if(typeof v==="string"){throw new Error("Result is text. A calculated field must produce a number")}
+        v=nz(v);vals[i]=v;if(v===null)bad++}
+      for(var j=0;j<DATA.length;j++)DATA[j][nm]=vals[j];
+      var col={name:nm,type:"num",calc:true};COLS.push(col);FIELD[nm]=col;cf.ok=true;cf.blank=bad;
+    }catch(e){cf.err=e.message}
+  });
+}
+/* KPI evaluation */
+function kpiAst(k){
+  if(k._src!==k.formula||k._ver!==COLS.length){
+    k._src=k.formula;k._ver=COLS.length;k._err=null;k._ast=null;
+    try{var a=parseF(k.formula);checkF(a,"agg");k._ast=a}catch(e){k._err=e.message}
+  }
+  return k._ast;
+}
+function kpiVal(k,rows){
+  var a=kpiAst(k);if(!a)return null;
+  try{var v=evF(a,{rows:rows});v=nz(v);return v}catch(e){k._err=e.message;return null}
+}
+function fmtK(v,k){
+  if(v===null||v===undefined)return "\u2013";
+  var f=k.fmt||"auto";
+  if(f==="pct")return (v*100).toFixed(1)+"%";
+  if(f==="int")return nfI.format(Math.round(v));
+  if(f==="d2")return new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+  if(f==="x")return v.toFixed(2)+"\u00d7";
+  return fmt(v);
+}
+function kpiTarget(k){
+  if(k.target===""||k.target===null||k.target===undefined||isNaN(+k.target))return null;
+  return k.fmt==="pct"?+k.target/100:+k.target;
+}
+function kpiGood(k,dv){if(!dv||k.dir==="none"||!k.dir)return "";var up=k.dir!=="down";return (dv>0)===up?"good":"bad"}
+function newKpi(name,formula,fmtv,dir){return {id:UID++,name:name,formula:formula,fmt:fmtv||"auto",dir:dir||"none",target:""}}
+function suggestKpis(){
+  var pm=pairMeasures(),ms=pm.ms.slice(0,3),out=[];
+  if(pm.pair){
+    var a=ms[0].name,p=ms[1].name;
+    out.push(newKpi("Total "+a,"SUM(["+a+"])","auto"),newKpi("Total "+p,"SUM(["+p+"])","auto"),
+      newKpi(a+" \u00f7 "+p,"SUM(["+a+"])/SUM(["+p+"])","pct"),
+      newKpi("Variance ("+a+" \u2212 "+p+")","SUM(["+a+"])-SUM(["+p+"])","auto"),
+      newKpi("Variance %","(SUM(["+a+"])-SUM(["+p+"]))/SUM(["+p+"])","pct"));
+    if(ms[2])out.push(newKpi("Total "+ms[2].name,"SUM(["+ms[2].name+"])","auto"));
+  }else{
+    ms.forEach(function(m){out.push(newKpi("Total "+m.name,"SUM(["+m.name+"])","auto"))});
+    if(ms.length>=2){
+      out.push(newKpi(ms[1].name+" \u00f7 "+ms[0].name,"SUM(["+ms[1].name+"])/SUM(["+ms[0].name+"])","pct"));
+      out.push(newKpi("Variance: "+ms[1].name+" \u2212 "+ms[0].name,"SUM(["+ms[1].name+"])-SUM(["+ms[0].name+"])","auto"));
+    }
+    if(ms[0])out.push(newKpi("Average "+ms[0].name+" per row","AVG(["+ms[0].name+"])","auto"));
+  }
+  out.push(newKpi("Number of rows","COUNT()","int"));
+  return out.slice(0,7);
+}
+function sparkSvg(vals,cls){
+  var v=vals.filter(function(x){return x!==null});if(v.length<2)return "";
+  var mn=Math.min.apply(null,v),mx=Math.max.apply(null,v),W=130,H=30,rg=mx-mn||1,n=vals.length,pts=[];
+  vals.forEach(function(x,i){if(x===null)return;pts.push((i/(n-1)*(W-6)+3).toFixed(1)+","+(H-4-(x-mn)/rg*(H-8)).toFixed(1))});
+  var lp=pts[pts.length-1].split(",");
+  return "<svg class='spark "+(cls||"")+"' viewBox='0 0 "+W+" "+H+"' width='"+W+"' height='"+H+"'><polyline fill='none' stroke-width='1.8' points='"+pts.join(" ")+"'/><circle r='2.8' cx='"+lp[0]+"' cy='"+lp[1]+"'/></svg>";
+}
+function drawKpis(w,body){
+  var rows=FILT,list=w.ids&&w.ids.length?KPIS.filter(function(k){return w.ids.indexOf(k.id)>=0}):KPIS;
+  if(!list.length){needFields(body,"No KPIs defined yet. Open the \u201cFields & KPIs\u201d tab to add your own, or click \u201cSuggest KPIs\u201d there.");return}
+  var wrap=h("div",{class:"kpis"}),ax=FIELD[w.axis]&&w.spark?w.axis:null,per=null;
+  if(ax){var gm=new Map();rows.forEach(function(r){var key=gk(r[ax]),a=gm.get(key);if(!a){a=[];gm.set(key,a)}a.push(r)});
+    var ks=Array.from(gm.keys()).sort(cmp).slice(-36);per=ks.map(function(k){return gm.get(k)})}
+  list.forEach(function(k){
+    var card=h("div",{class:"kpi k"}),v=kpiVal(k,rows),tg=kpiTarget(k),sub=[];
+    card.appendChild(h("div",{class:"l",text:k.name||"(unnamed)"}));
+    if(k._err){card.appendChild(h("div",{class:"v bad",text:"Error"}));card.appendChild(h("div",{class:"s bad",text:k._err}));wrap.appendChild(card);return}
+    card.appendChild(h("div",{class:"v",text:fmtK(v,k)}));
+    var cls="";
+    if(tg!==null&&v!==null){
+      var dv=v-tg,ok=k.dir==="down"?v<=tg:v>=tg;cls=k.dir==="none"||!k.dir?"":(ok?"good":"bad");
+      var ach=tg?(k.dir==="down"?(v?tg/v:0):v/tg)*100:null;
+      sub.push("<span class='"+cls+"'>Target "+fmtK(tg,k)+" \u00b7 "+(dv>=0?"+":"\u2212")+fmtK(Math.abs(dv),k)+(ach!==null&&isFinite(ach)?" ("+ach.toFixed(0)+"%)":"")+"</span>");
+    }
+    if(per&&per.length>=2){
+      var sv=per.map(function(g){return kpiVal(k,g)}),last=sv[sv.length-1],prev=sv[sv.length-2];
+      if(last!==null&&prev!==null&&prev!==0){var ch=(last-prev)/Math.abs(prev)*100;sub.push("<span class='"+kpiGood(k,ch)+"'>"+(ch>=0?"\u25b2 ":"\u25bc ")+Math.abs(ch).toFixed(1)+"% vs previous period</span>")}
+      card.appendChild(h("div",{class:"s",html:sub.join("<br>")||"&nbsp;"}));
+      card.appendChild(h("div",{class:"sp-w",html:sparkSvg(sv,cls)}));
+    }else card.appendChild(h("div",{class:"s",html:sub.join("<br>")||"&nbsp;"}));
+    if(tg!==null&&v!==null&&k.dir!=="down"&&tg>0)card.appendChild(h("div",{class:"meter"},[h("i",{style:"width:"+Math.max(0,Math.min(100,v/tg*100))+"%;background:"+(cls==="bad"?"var(--over)":cls==="good"?"var(--ok)":"var(--act)")})]));
+    wrap.appendChild(card);
+  });
+  body.appendChild(wrap);
+}
+/* ---- Fields & KPIs tab ---- */
+function recalcFields(){retype();sanitize();renderFilters();FILT=FILTERS.length?DATA.filter(passes):DATA;$("rowcnt").textContent="Showing "+nfI.format(FILT.length)+" of "+nfI.format(DATA.length)+" rows";paintDef()}
+function paintDef(){
+  CALC.forEach(function(cf){var s=cf._st;if(!s)return;s.className="cst "+(cf.err?"bad":cf.ok?"good":"");s.textContent=cf.err?"\u26a0 "+cf.err:cf.ok?"\u2713 "+nfI.format(DATA.length-(cf.blank||0))+" values"+(cf.blank?" ("+nfI.format(cf.blank)+" blank)":""):""});
+  KPIS.forEach(function(k){var s=k._pv;if(!s)return;var v=kpiVal(k,FILT);s.className="cst "+(k._err?"bad":"good");s.textContent=k._err?"\u26a0 "+k._err:"Now: "+fmtK(v,k)});
+  [].forEach.call(document.querySelectorAll(".fp"),function(s){});
+}
+function insertAt(inp,txt){var s=inp.selectionStart==null?inp.value.length:inp.selectionStart,e=inp.selectionEnd==null?s:inp.selectionEnd;inp.value=inp.value.slice(0,s)+txt+inp.value.slice(e);inp.focus();var c=s+txt.length;try{inp.setSelectionRange(c,c)}catch(x){}}
+function fieldPicker(inp,onpick){
+  var opts=[["","Insert field\u2026"]].concat(COLS.filter(function(c){return !c.derived}).map(function(c){return [c.name,c.name+(c.type==="num"?"  (number)":c.type==="date"?"  (date)":"")]}));
+  var s=sel(opts,"",function(v){if(!v)return;insertAt(inp,"["+v+"]");s.value="";inp.dispatchEvent(new Event("change"))});s.className="fp";return s;
+}
+function funcPicker(inp,list){
+  var s=sel([["","Insert function\u2026"]].concat(list.map(function(x){return [x[0],x[1]]})),"",function(v){if(!v)return;insertAt(inp,v);s.value="";inp.dispatchEvent(new Event("change"))});s.className="fp";return s;
+}
+var KFUNC=[["SUM()","SUM \u2013 total of a field"],["AVG()","AVG \u2013 average"],["COUNT()","COUNT \u2013 rows (or non-blank values)"],["DISTINCT()","DISTINCT \u2013 unique count"],["MIN()","MIN"],["MAX()","MAX"],["SUMIF(,)","SUMIF(condition, field)"],["COUNTIF()","COUNTIF(condition)"],["AVGIF(,)","AVGIF(condition, field)"],["IF(,,)","IF(condition, then, else)"],["ROUND(,2)","ROUND(value, decimals)"],["ABS()","ABS"]];
+var RFUNC=[["IF(,,)","IF(condition, then, else)"],["ABS()","ABS"],["ROUND(,2)","ROUND(value, decimals)"],["MAX(,)","MAX(a, b)"],["MIN(,)","MIN(a, b)"],["AND(,)","AND"],["OR(,)","OR"],["NOT()","NOT"],["YEAR()","YEAR(date)"],["MONTH()","MONTH(date)"],["DAYS(,)","DAYS(later date, earlier date)"],["ISBLANK()","ISBLANK"]];
+function exampleBlock(){
+  var ms=measures(),m1=ms[0]?ms[0].name:"Sales",m2=ms[1]?ms[1].name:"Cost",c1=(cats().filter(function(c){return !c.derived})[0]||{}).name||"Region",val="";
+  if(c1&&FIELD[c1]){var it=Array.from(distinct(c1).keys())[0];val=it||"North"}else val="North";
+  return h("details",{class:"hintbox"},[h("summary",{text:"Formula cheat-sheet with examples from your data"}),h("div",{html:
+   "<p><b>Calculated field</b> &ndash; one new number per row. Refer to fields in square brackets.</p><ul>"+
+   "<li><code>["+esc(m2)+"] - ["+esc(m1)+"]</code> &nbsp;difference per row</li>"+
+   "<li><code>IF(["+esc(m1)+"]&gt;0, ["+esc(m2)+"] / ["+esc(m1)+"], 0)</code> &nbsp;ratio that avoids dividing by zero</li>"+
+   "<li><code>IF(["+esc(c1)+"]=\""+esc(val)+"\", ["+esc(m1)+"], 0)</code> &nbsp;amount for one category only</li>"+
+   "<li><code>ROUND(["+esc(m1)+"] * 1.18, 2)</code> &nbsp;e.g. add 18% tax</li></ul>"+
+   "<p><b>KPI</b> &ndash; one number for the whole (filtered) data. Fields must sit inside SUM( ), AVG( ), COUNT( ) &hellip;</p><ul>"+
+   "<li><code>SUM(["+esc(m2)+"])</code> &nbsp;total</li>"+
+   "<li><code>SUM(["+esc(m2)+"]) / SUM(["+esc(m1)+"])</code> &nbsp;ratio &ndash; set format to Percent</li>"+
+   "<li><code>(SUM(["+esc(m2)+"]) - SUM(["+esc(m1)+"])) / SUM(["+esc(m1)+"])</code> &nbsp;variance %</li>"+
+   "<li><code>SUMIF(["+esc(c1)+"]=\""+esc(val)+"\", ["+esc(m2)+"]) / SUM(["+esc(m2)+"])</code> &nbsp;share of one category</li>"+
+   "<li><code>COUNTIF(["+esc(m1)+"] &gt; 100)</code> &nbsp;how many rows pass a test</li>"+
+   "<li><code>DISTINCT(["+esc(c1)+"])</code> &nbsp;number of unique values</li>"+
+   "<li><code>COUNT()</code> &nbsp;number of rows</li></ul>"+
+   "<p class='hint'>Operators: + &minus; * / ( ) and comparisons = &lt;&gt; &lt; &gt; &lt;= &gt;=. Text goes in double quotes. Field names are not case-sensitive in the sense you must type them exactly &ndash; use the <i>Insert field</i> list to avoid typos.</p>"})]);
+}
+function renderDef(){
+  var root=$("deflist");root.innerHTML="";
+  /* calculated fields */
+  var c1=h("section",{class:"card defcard"},[h("h3",{text:"Calculated fields"}),
+    h("div",{class:"hint",text:"Create a new number column from existing ones (for example Profit = Revenue \u2212 Cost). It then appears in every field list \u2013 dashboards, pivot, filters."})]);
+  CALC.forEach(function(cf,i){
+    var nm=h("input",{type:"text",placeholder:"Field name",value:cf.name||"",class:"cname"}),fo=h("input",{type:"text",placeholder:"e.g. [Actual Revenue] - [Cost]",value:cf.formula||"",class:"cform"});
+    var st=h("span",{class:"cst"});cf._st=st;
+    var upd=function(){cf.name=nm.value.trim();cf.formula=fo.value;recalcFields()};
+    nm.addEventListener("change",upd);fo.addEventListener("change",upd);
+    c1.appendChild(h("div",{class:"crow"},[nm,fo,fieldPicker(fo),funcPicker(fo,RFUNC),h("button",{class:"sm ghost",text:"\u2715",title:"Delete",onclick:function(){CALC.splice(i,1);recalcFields();renderDef()}}),st]));
+  });
+  c1.appendChild(h("div",{class:"bar"},[h("button",{class:"sm",text:"+ Add calculated field",onclick:function(){CALC.push({name:"",formula:""});renderDef();var r=document.querySelectorAll(".cname");if(r.length)r[r.length-1].focus()}})]));
+  root.appendChild(c1);
+  /* KPIs */
+  var c2=h("section",{class:"card defcard"},[h("h3",{text:"KPIs"}),
+    h("div",{class:"hint",text:"Define the headline numbers you care about, once. Add the \u201cKPI scorecard\u201d visual to any dashboard to show them with targets, status colours and a trend line."})]);
+  KPIS.forEach(function(k,i){
+    var nm=h("input",{type:"text",placeholder:"KPI name",value:k.name||"",class:"cname"}),fo=h("input",{type:"text",placeholder:"e.g. SUM([Actual]) / SUM([Target])",value:k.formula||"",class:"cform"}),
+      tg=h("input",{type:"number",step:"any",placeholder:"optional",value:k.target===undefined?"":k.target,class:"ctg"});
+    var kv=kpiVal(k,FILT),err=k._err;
+    var pv=h("span",{class:"cst"});k._pv=pv;
+    var upd=function(){k.name=nm.value;k.formula=fo.value;k.target=tg.value;paintDef()};
+    [nm,fo,tg].forEach(function(e){e.addEventListener("change",upd)});
+    var fm=sel([["auto","Number (auto)"],["int","Whole number"],["d2","2 decimals"],["pct","Percent (0.12 \u2192 12%)"],["x","Ratio (1.14\u00d7)"]],k.fmt||"auto",function(v){k.fmt=v;paintDef()}),
+      dr=sel([["none","No good / bad"],["up","Higher is better"],["down","Lower is better"]],k.dir||"none",function(v){k.dir=v;paintDef()});
+    c2.appendChild(h("div",{class:"krow"},[
+      h("div",{class:"crow"},[nm,fo,fieldPicker(fo),funcPicker(fo,KFUNC)]),
+      h("div",{class:"crow"},[h("label",{},["Format",fm]),h("label",{},["Good direction",dr]),h("label",{},["Target"+(k.fmt==="pct"?" (in %)":""),tg]),pv,h("span",{class:"sp"}),
+        h("button",{class:"sm ghost",text:"\u2191",title:"Move up",onclick:function(){if(i>0){KPIS.splice(i,1);KPIS.splice(i-1,0,k);renderDef()}}}),
+        h("button",{class:"sm ghost",text:"Duplicate",onclick:function(){var c=JSON.parse(JSON.stringify(k));c.id=UID++;c.name+=" (copy)";delete c._ast;KPIS.splice(i+1,0,c);renderDef()}}),
+        h("button",{class:"sm ghost",text:"Delete",onclick:function(){KPIS.splice(i,1);renderDef()}})])]));
+  });
+  if(!KPIS.length)c2.appendChild(h("div",{class:"empty",text:"No KPIs yet."}));
+  c2.appendChild(h("div",{class:"bar"},[
+    h("button",{class:"sm",text:"+ Add KPI",onclick:function(){KPIS.push(newKpi("New KPI",measures()[0]?"SUM(["+measures()[0].name+"])":"COUNT()"));renderDef()}}),
+    h("button",{class:"sm",text:"Suggest KPIs from my data",onclick:function(){suggestKpis().forEach(function(k){KPIS.push(k)});renderDef()}}),
+    h("button",{class:"sm ghost",text:"Remove all KPIs",onclick:function(){KPIS=[];renderDef()}})]));
+  root.appendChild(c2);
+  root.appendChild(exampleBlock());paintDef();
+}
+/* ============ help ============ */
+function renderHelp(){
+  var vis="";
+  ["KPIs","Comparison","Trend","Composition","Distribution","Tables"].forEach(function(g){
+    vis+="<h4>"+g+"</h4><table class='ht'><tbody>"+Object.keys(TPL).filter(function(k){return TPL[k].g===g}).map(function(k){
+      var need=TPL[k].spec.map(function(s){return s[0]==="f"||s[0]==="m"?s[2]+(s[4]?" (optional)":""):s[0]==="ml"?"Measures":s[0]==="kp"?"Which KPIs":null}).filter(Boolean).join(", ");
+      return "<tr><td><b>"+esc(TPL[k].n)+"</b></td><td>"+esc(TPL[k].d)+"</td><td class='mut'>"+esc(need||"\u2013")+"</td></tr>"}).join("")+"</tbody></table>"});
+  var S=[
+   ["start","Quick start",
+    "<ol><li><b>Load data</b> &ndash; click <i>Upload Excel / CSV</i> (or drag the file onto the page). Use <i>Load sample</i> to try it out first.</li>"+
+    "<li><b>Check the filters</b> bar &ndash; suggested filters are created for columns with few values. Add or remove your own.</li>"+
+    "<li>On the <b>Dashboard</b> tab, click <b>+ New dashboard</b> and pick a style (Executive overview, Plan vs actual, Trend explorer &hellip;).</li>"+
+    "<li>In the yellow <b>Dashboard fields</b> bar choose the Measure, Compare measure, Categories and Date. Every visual marked &#9670; follows them.</li>"+
+    "<li>Click <b>Duplicate</b>, change a field on the copy, then tick <b>Compare side by side</b> to see which version tells the story better.</li>"+
+    "<li>Keep the winner: <b>Save layout</b> downloads your filters, dashboards, calculated fields and KPIs as a small file you can re-load next time.</li></ol>"],
+   ["data","Loading data",
+    "<ul><li><b>Formats:</b> .xlsx, .xls, .csv, .tsv, .txt. The first row must contain column names.</li>"+
+    "<li><b>Several sheets:</b> a picker appears; the biggest sheet is pre-selected.</li>"+
+    "<li><b>Replace vs Append</b> (switch next to the upload button): Replace discards the current data. Append adds the new rows, matches columns by name and adds any new columns. <i>Skip duplicate rows</i> ignores rows that are exactly the same as ones already loaded.</li>"+
+    "<li><b>Column types</b> (text / number / date) are detected automatically. If one is wrong (for example a code read as a number), fix it in the <b>Data</b> tab header drop-down.</li>"+
+    "<li>Every date column also gets <i>Year</i>, <i>Quarter</i> and <i>Month</i> helper fields.</li>"+
+    "<li>Everything stays in your browser. Nothing is uploaded. Comfortable up to roughly 100,000&ndash;200,000 rows.</li></ul>"],
+   ["filters","Filters",
+    "<ul><li><b>+ Add filter</b> on any column. Lists, number ranges, date ranges and &ldquo;text contains&rdquo; are supported.</li>"+
+    "<li>The &#9881; icon on a filter toggles <b>auto-populate</b>: on = the list of values comes from your data and refreshes on every upload; off = you type your own list of allowed values.</li>"+
+    "<li>Filters apply to <b>all</b> dashboards, the pivot and the Data tab.</li>"+
+    "<li>Clicking a bar, slice, box or bubble in a chart also filters everything by that value. Use <i>Clear selections</i> to undo.</li></ul>"],
+   ["dash","Dashboards, fields and comparing",
+    "<ul><li><b>Dashboard styles</b> are ready-made sets of visuals, similar to common Power BI / Tableau pages. After creating one you can add, remove, resize (&#8596;) and reorder (&larr;) visuals freely.</li>"+
+    "<li><b>Dashboard fields</b> (yellow bar): <i>Measure</i> is the main number; <i>Compare measure</i> is a second number (plan, last year, cost &hellip;); <i>Category 1 / 2</i> are the groupings; <i>Date / period</i> plus a grain (Day, Month, Quarter, Year) drives the trends.</li>"+
+    "<li>Each dashboard keeps its <b>own</b> field choices, so you can test many combinations side by side.</li>"+
+    "<li>&#9881; on a visual lets you pick specific fields for that one visual instead of following the dashboard fields.</li>"+
+    "<li><b>Duplicate</b> copies a dashboard including its fields. <b>Compare side by side</b> shows the current dashboard next to another one (choose it in the drop-down). Filters are shared.</li>"+
+    "<li><b>Reset fields</b> makes the dashboard pick sensible fields again. Double-click a dashboard name to rename it.</li></ul>"],
+   ["visuals","Visual guide",
+    "<p>Use <b>+ Add visual</b> to add any of these:</p>"+vis],
+   ["kpi","Calculated fields & KPIs",
+    "<p>Open the <b>Fields &amp; KPIs</b> tab.</p>"+
+    "<h4>Calculated fields (row by row)</h4><ul><li>Name it, type a formula, e.g. <code>[Actual Revenue] - [Cost]</code>. Use <i>Insert field</i> to avoid typos.</li>"+
+    "<li>It becomes a normal number column, available in dashboards, pivot and filters.</li>"+
+    "<li>Functions: IF, AND, OR, NOT, ABS, ROUND, MAX, MIN, YEAR, MONTH, DAYS, ISBLANK. Division by zero gives a blank, not an error.</li></ul>"+
+    "<h4>KPIs (one number for the filtered data)</h4><ul><li>Formula example: <code>SUM([Actual Revenue]) / SUM([Target Revenue])</code> with format <i>Percent</i>.</li>"+
+    "<li>Fields must sit inside an aggregate: SUM, AVG, COUNT, DISTINCT, MIN, MAX, or the conditional SUMIF, COUNTIF, AVGIF.</li>"+
+    "<li><b>Good direction</b> (higher or lower is better) and an optional <b>Target</b> colour the KPI green / red and show the gap and % of target.</li>"+
+    "<li>Add the <b>KPI scorecard</b> visual to a dashboard (+ Add visual &rarr; KPIs). It shows your KPIs with a trend line and &ldquo;vs previous period&rdquo; based on the dashboard&rsquo;s Date field. In its &#9881; settings you can choose which KPIs to show.</li>"+
+    "<li><b>Suggest KPIs</b> creates a starter set from your numeric columns.</li>"+
+    "<li>KPIs react to the filters, so the same scorecard works for one region, one product or everything.</li></ul>"],
+   ["pivot","Pivot table",
+    "<ul><li>Drag fields into <b>Rows</b>, <b>Columns</b> or <b>Values</b> (or double-click a field). Several fields in Rows create a collapsible hierarchy &ndash; use the &#9656; / &#9662; arrows.</li>"+
+    "<li>Each value can be Sum, Average, Count, Min, Max or Distinct count, and can be shown as a % of total, row or column.</li>"+
+    "<li>Calculated fields can be used as values. Export the result to Excel or CSV.</li></ul>"],
+   ["layout","Save & load layout",
+    "<ul><li><b>Save layout</b> downloads one small file with your filters, dashboards (and their fields), calculated fields, KPIs and pivot set-up. No data is inside it.</li>"+
+    "<li><b>Load layout</b> restores it. If the new data has different columns, anything that refers to a missing column is reset or shown with an error you can fix.</li>"+
+    "<li>Typical routine: upload new data &rarr; Load layout &rarr; everything is rebuilt on the fresh data.</li></ul>"],
+   ["tips","Tips, limits and troubleshooting",
+    "<ul><li><b>A chart is empty or says &ldquo;choose fields&rdquo;:</b> the dashboard field it depends on is blank or not suitable (for example a text column chosen as Measure). Adjust the yellow bar or the visual&rsquo;s &#9881;.</li>"+
+    "<li><b>Numbers look wrong:</b> check the column type in the Data tab; a number stored as text will be counted, not summed.</li>"+
+    "<li><b>Dates not recognised:</b> accepted forms include 2026-03-31, 31/03/2026, 31-Mar-2026, Mar-26. Real Excel dates always work.</li>"+
+    "<li><b>Top N and &ldquo;Other&rdquo;:</b> donut charts group the remaining slices into Other; bars simply show the top N.</li>"+
+    "<li>Not a database: it works on the file(s) you load, one at a time, in memory. There is no live connection or row-level security.</li>"+
+    "<li>Variance colours depend on the <b>Colour rule</b> of the visual: for costs, above plan is bad; for revenue, above plan is good.</li></ul>"]
+  ];
+  var toc="<nav class='htoc'>"+S.map(function(s){return "<a href='#' data-h='"+s[0]+"'>"+s[1]+"</a>"}).join("")+"</nav>";
+  $("helpbody").innerHTML=toc+"<div class='hmain'>"+S.map(function(s){return "<section class='card hsec' id='h-"+s[0]+"'><h3>"+s[1]+"</h3>"+s[2]+"</section>"}).join("")+"</div>";
+  [].forEach.call($("helpbody").querySelectorAll(".htoc a"),function(a){a.onclick=function(e){e.preventDefault();var t=$("h-"+a.dataset.h);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})}});
+}
+
 /* ============ pivot ============ */
 var PVOUT=null,SEP="\u0001",TOT="\u0002";
 function pvIcon(n){var t=n==="*"?"#":tf(n);return t==="num"?"#":t==="date"?"\u25f7":"Aa"}
@@ -1092,16 +1508,21 @@ $("expX").onclick=function(){var wb=XLSX.utils.book_new();XLSX.utils.book_append
 $("expC").onclick=function(){download(new Blob([XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(filteredAoa(),{header:COLN}))],{type:"text/csv"}),"filtered_data.csv")};
 
 /* ============ layout save / load ============ */
-function cfgOut(){return {v:1,filters:FILTERS.map(function(f){var o=Object.assign({},f);o.sel=f.sel?Array.from(f.sel):null;delete o.id;return o}),dashboards:DASH.map(function(d){var o=JSON.parse(JSON.stringify(d));delete o.id;o.widgets.forEach(function(w){delete w.id});return o}),pivot:{rows:PV.rows,cols:PV.cols,vals:PV.vals,show:PV.show,sort:PV.sort,dec:PV.dec,totals:PV.totals},types:TYPEOV}}
+function cfgOut(){return {v:1,filters:FILTERS.map(function(f){var o=Object.assign({},f);o.sel=f.sel?Array.from(f.sel):null;delete o.id;return o}),dashboards:DASH.map(function(d){var o=JSON.parse(JSON.stringify(d));delete o.id;o.widgets.forEach(function(w){delete w.id});return o}),calc:CALC.map(function(c){return {name:c.name,formula:c.formula}}),kpis:KPIS.map(function(k){return {id:k.id,name:k.name,formula:k.formula,fmt:k.fmt,dir:k.dir,target:k.target}}),pivot:{rows:PV.rows,cols:PV.cols,vals:PV.vals,show:PV.show,sort:PV.sort,dec:PV.dec,totals:PV.totals},types:TYPEOV}}
 $("cfgSave").onclick=function(){download(new Blob([JSON.stringify(cfgOut(),null,1)],{type:"application/json"}),"dashboard_layout.json")};
 $("cfgLoad").onclick=function(){$("cfgFile").click()};
 $("cfgFile").onchange=function(){var f=this.files[0];this.value="";if(!f)return;var r=new FileReader();r.onload=function(){
-  try{var c=JSON.parse(r.result);TYPEOV=c.types||{};if(DATA.length)retype();
+  try{var c=JSON.parse(r.result);TYPEOV=c.types||{};
+    if(c.calc)CALC=c.calc.map(function(x){return {name:x.name,formula:x.formula}});
+    if(c.kpis){KPIS=c.kpis.map(function(k){k.id=k.id||UID++;if(k.id>=UID)UID=k.id+1;return k})}if(DATA.length)retype();
     FILTERS=(c.filters||[]).map(function(o){o.id=UID++;o.sel=o.sel?new Set(o.sel):null;return o});
     if(c.dashboards){DASH=c.dashboards.map(function(d){d.id=UID++;(d.widgets||[]).forEach(function(w){w.id=UID++});return d});CUR=0;CMP.on=false}
     if(c.pivot)Object.assign(PV,c.pivot,{collapsed:new Set()});
     if(DATA.length){sanitize();renderFilters();showTab(TAB);applyAll()}status("<b>Layout loaded</b> - filters, dashboards and pivot restored"+(DATA.length?"":" (they will apply once you load data)"),"ok")}
   catch(err){status("Could not read the layout file: "+esc(err.message),"err")}};r.readAsText(f)};
+
+$("helpBtn").onclick=function(){showTab("help")};
+renderHelp();
 
 /* ============ sample data ============ */
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
