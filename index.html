@@ -1361,6 +1361,7 @@ function evF(a,cx){
     case "b":{
       var l=evF(a.l,cx),r=evF(a.r,cx);
       if(a.op==="+"||a.op==="-"||a.op==="*"||a.op==="/"){
+        if(a.op==="-"&&l instanceof Date&&r instanceof Date)return Math.round((l-r)/864e5);
         var p=nz(l),q=nz(r);if(p===null||q===null)return null;
         if(a.op==="+")return p+q;if(a.op==="-")return p-q;if(a.op==="*")return p*q;return q===0?null:p/q;
       }
