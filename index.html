@@ -1559,9 +1559,9 @@ function renderDef(){
     var st=h("span",{class:"cst"});cf._st=st;
     var upd=function(){cf.name=nm.value.trim();cf.formula=fo.value;recalcFields()};
     nm.addEventListener("change",upd);fo.addEventListener("change",upd);
-    c1.appendChild(h("div",{class:"crow"},[nm,fo,fieldPicker(fo),funcPicker(fo,RFUNC),h("button",{class:"sm ghost",text:"\u2715",title:"Delete",onclick:function(){CALC.splice(i,1);recalcFields();renderDef()}}),st]));
+    c1.appendChild(h("div",{class:"crow ccalc"},[nm,fo,fieldPicker(fo),funcPicker(fo,RFUNC),h("button",{class:"sm ghost",text:"\u2715",title:"Delete",onclick:function(){CALC.splice(i,1);recalcFields();renderDef()}}),st]));
   });
-  c1.appendChild(h("div",{class:"bar"},[h("button",{class:"sm",text:"+ Add calculated field",onclick:function(){CALC.push({name:"",formula:""});renderDef();var r=document.querySelectorAll(".cname");if(r.length)r[r.length-1].focus()}})]));
+  c1.appendChild(h("div",{class:"bar"},[h("button",{class:"sm",text:"+ Add calculated field",onclick:function(){CALC.push({name:"",formula:""});var sy=window.scrollY;renderDef();var r=document.querySelectorAll(".ccalc .cname"),n=CALC.length;if(r.length>=n){try{r[n-1].focus({preventScroll:true})}catch(e){r[n-1].focus()}}window.scrollTo(0,sy);if(r.length>=n&&r[n-1].scrollIntoView)r[n-1].scrollIntoView({block:"nearest"})}})]));
   root.appendChild(c1);
   /* KPIs */
   var c2=h("section",{class:"card defcard"},[h("h3",{text:"KPIs"}),
