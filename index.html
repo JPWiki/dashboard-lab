@@ -1349,6 +1349,8 @@ function nz(x){if(x===null||x===undefined)return null;if(typeof x==="number")ret
 function truthy(x){return x===true||(typeof x==="number"&&x!==0)}
 function cmpV(op,x,y){
   if(x===null||y===null)return op==="<>"?x!==y:op==="="?x===y:false;
+  var YN=function(t){t=String(t).trim().toLowerCase();return /^(yes|y|true|1)$/.test(t)?true:/^(no|n|false|0)$/.test(t)?false:t};
+  if(typeof x==="boolean"&&typeof y==="string")y=YN(y);else if(typeof y==="boolean"&&typeof x==="string")x=YN(x);
   var nx=(typeof x==="number"||x instanceof Date||typeof x==="boolean"),ny=(typeof y==="number"||y instanceof Date||typeof y==="boolean");
   if(nx&&ny){x=nz(x);y=nz(y)}else{x=String(x instanceof Date?iso(x):x).toLowerCase();y=String(y instanceof Date?iso(y):y).toLowerCase()}
   return op==="="?x===y:op==="<>"?x!==y:op==="<"?x<y:op==">"?x>y:op==="<="?x<=y:x>=y;
@@ -1421,12 +1423,14 @@ function applyCalc(){
       if(!nm)throw new Error("Give the field a name");
       if(FIELD[nm])throw new Error("A field called \u201c"+nm+"\u201d already exists");
       var ast=parseF(cf.formula);checkF(ast,"row");
-      var vals=new Array(DATA.length),bad=0;
+      var vals=new Array(DATA.length),bad=0,hasTxt=false;
       for(var i=0;i<DATA.length;i++){var v=evF(ast,{row:DATA[i]});
-        if(typeof v==="string"){throw new Error("Result is text. A calculated field must produce a number")}
-        v=nz(v);vals[i]=v;if(v===null)bad++}
+        if(typeof v==="string"){hasTxt=true;vals[i]=v.trim()===""?null:v;if(vals[i]===null)bad++;continue}
+        vals[i]=v;}
+      if(hasTxt){for(var q=0;q<vals.length;q++){var vv=vals[q];if(vv!==null&&typeof vv!=="string"){vv=vv instanceof Date?iso(vv):typeof vv==="boolean"?(vv?"TRUE":"FALSE"):String(vv);vals[q]=vv}}}
+      else{for(var q2=0;q2<vals.length;q2++){var n2=nz(vals[q2]);vals[q2]=n2;if(n2===null)bad++}}
       for(var j=0;j<DATA.length;j++)DATA[j][nm]=vals[j];
-      var col={name:nm,type:"num",calc:true};COLS.push(col);FIELD[nm]=col;cf.ok=true;cf.blank=bad;
+      var col={name:nm,type:hasTxt?"text":"num",calc:true};COLS.push(col);FIELD[nm]=col;cf.ok=true;cf.blank=bad;
     }catch(e){cf.err=e.message}
   });
 }
