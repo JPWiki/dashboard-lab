@@ -2008,9 +2008,12 @@ function sampleRows(){
   return out.sort(function(a,b){return a["Due Date"]-b["Due Date"]});
 }
 var SAMPLE_CALC=[["Delay Days","DAYS([Submission Date],[Due Date])"],["Return Flag",'IF(AND([Delay Days]>0,[Is Revised]="Yes"),"DR",IF([Delay Days]>0,"D",IF([Is Revised]="Yes","R","")))']];
-var SAMPLE_KPIS=[["Returns due","COUNT()","int","none",""],["On-time %","COUNTIF([Delay Days]<=0)/COUNT([Delay Days])","pct","up","95"],["Delayed only (D)",'COUNTIF([Return Flag]="D")',"int","down",""],["Revised only (R)",'COUNTIF([Return Flag]="R")',"int","down",""],["Delayed and revised (DR)",'COUNTIF([Return Flag]="DR")',"int","down",""],["Worst delay (days)","MAX([Delay Days])","int","down",""],["Not yet submitted","COUNTIF(ISBLANK([Submission Date]))","int","down",""]];
+var SAMPLE_KPIS=[["Returns due","COUNT()","int","none",""],["On-time %","COUNTIF([Delay Days]<=0)/COUNT([Delay Days])","pct","up","95"],["Delayed only (D)",'COUNTIF([Return Flag]="D")',"int","down",""],["Revised only (R)",'COUNTIF([Return Flag]="R")',"int","down",""],["Delayed and revised (DR)",'COUNTIF([Return Flag]="DR")',"int","down",""],["Revised %",'COUNTIF([Is Revised]="Yes")/COUNT()',"pct","down","10"],["Avg days late (late returns)","AVGIF([Delay Days]>0,[Delay Days])","d2","down",""],["Worst delay (days)","MAX([Delay Days])","int","down",""],["Not yet submitted","COUNTIF(ISBLANK([Submission Date]))","int","down",""]];
 var SMPD=null;
 function loadSample(){
+  if(MODE==="replace"&&(KPIS.length||CALC.length||DASH.length||FILTERS.length)&&confirm("Use the sample's own KPIs, calculated fields and dashboard?\n\nOK: replaces your current KPIs, calculated fields, filters and dashboards. Use Save layout first if you want to keep them.\nCancel: loads the sample data but keeps your current layout.")){
+    KPIS=[];CALC=[];DASH=[];FILTERS=[];CUR=0;TYPEOV={};PENDING=null;SMPD=null;DATA=[];PV.rows=[];PV.cols=[];PV.vals=[];PV.cw=null;PV.collapsed=new Set();
+  }
   var fresh=!DASH.length&&!PENDING,addK=!KPIS.length&&!CALC.length&&!PENDING;
   if(!CALC.length&&!PENDING)CALC=SAMPLE_CALC.map(function(x){return {name:x[0],formula:x[1],smp:x[1]}});
   if(addK)KPIS=SAMPLE_KPIS.map(function(x){var k=newKpi(x[0],x[1],x[2],x[3]);k.target=x[4];k.smp=x[1];return k});
