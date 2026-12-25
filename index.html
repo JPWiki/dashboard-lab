@@ -340,7 +340,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);if(attrs)for(var k 
 function sel(opts,val,fn,attrs){var s=h("select",attrs||{});opts.forEach(function(o){if(o.group){var g=h("optgroup",{label:o.group});o.items.forEach(function(x){g.appendChild(h("option",{value:x[0],text:x[1]}))});s.appendChild(g)}else s.appendChild(h("option",{value:o[0],text:o[1]}))});s.value=val;s.addEventListener("change",function(){fn(s.value)});return s}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 var nfI=new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}), nf2=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2}), nf1=new Intl.NumberFormat("en-IN",{minimumFractionDigits:1,maximumFractionDigits:1});
-function fmt(n,dec){if(n===null||n===undefined||isNaN(n))return "\u2013";if(dec==="0")return nfI.format(n);if(dec==="1")return nf1.format(n);if(dec==="2")return new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);return Number.isInteger(n)?nfI.format(n):nf2.format(n)}
+function fmt(n,dec){if(typeof n==="string")return esc(n);if(n===null||n===undefined||isNaN(n))return "\u2013";if(dec==="0")return nfI.format(n);if(dec==="1")return nf1.format(n);if(dec==="2")return new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);return Number.isInteger(n)?nfI.format(n):nf2.format(n)}
 function cmp(a,b){if(a==="(blank)")return b==="(blank)"?0:1;if(b==="(blank)")return -1;return String(a).localeCompare(String(b),undefined,{numeric:true})}
 function pad(n){return n<10?"0"+n:""+n}
 function iso(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
@@ -412,8 +412,30 @@ function accNew(){return {n:0,k:0,s:0,mn:Infinity,mx:-Infinity,set:null}}
 var FXC={};
 function isFx(agg){return typeof agg==="string"&&agg.charCodeAt(0)===402}
 function cvf(r,m){return m.field==="\u0192"?r:r[m.field]}
-function fxComp(src){var c=FXC[src];if(c)return c;try{var a=parseF(src);checkF(a,"agg");c={ast:a}}catch(e){c={err:e.message}}FXC[src]=c;return c}
-function fxVal(a,agg){if(a._v!==undefined)return a._v;var c=fxComp(agg.slice(1)),v=null;if(c.ast){try{v=nz(evF(c.ast,{rows:a.rows||[]}))}catch(e){v=null}}a._v=v;return v}
+function fxComp(src){
+  var c=FXC[src];if(c)return c;
+  try{
+    var a=parseF(src);
+    try{checkF(a,"agg");c={ast:a}}
+    catch(e){
+      var isT=false;try{checkF(a,"row");for(var i=0;i<DATA.length&&!isT;i++){var v=evF(a,{row:DATA[i]});if(typeof v==="string"&&v.trim()!=="")isT=true}}catch(e2){}
+      c=isT?{ast:a,row:true}:{err:e.message};
+    }
+  }catch(e){c={err:e.message}}
+  FXC[src]=c;return c;
+}
+/* text formula over a group: list the distinct results with how often each occurs */
+function fxList(ast,rows){
+  var m=new Map();rows.forEach(function(r){var v=evF(ast,{row:r});if(v===null||v===undefined)return;v=gk(v).trim();if(v!=="")m.set(v,(m.get(v)||0)+1)});
+  var ks=Array.from(m.keys()).sort(cmp),more=ks.length-6;if(!ks.length)return null;
+  return ks.slice(0,6).map(function(k){return k+(m.get(k)>1?" \u00d7"+m.get(k):"")}).join(", ")+(more>0?", +"+more+" more":"");
+}
+function fxVal(a,agg){
+  if(a._v!==undefined)return a._v;var c=fxComp(agg.slice(1)),v=null;
+  if(c.ast){try{v=c.row?fxList(c.ast,a.rows||[]):evF(c.ast,{rows:a.rows||[]});v=typeof v==="string"?(v.trim()===""?null:v):nz(v)}catch(e){v=null}}
+  a._v=v;return v;
+}
+function numOr0(x){return typeof x==="number"?x:0}
 function accAdd(a,v,agg,rowMode){
   if(isFx(agg)){(a.rows||(a.rows=[])).push(v);a._v=undefined;return}
   if(rowMode){a.n++;return}
@@ -421,10 +443,10 @@ function accAdd(a,v,agg,rowMode){
   if(agg==="distinct"){(a.set||(a.set=new Set())).add(v instanceof Date?+v:v);return}
   if(typeof v==="number"){a.k++;a.s+=v;if(v<a.mn)a.mn=v;if(v>a.mx)a.mx=v}
 }
-function accVal(a,agg){if(isFx(agg))return fxVal(a,agg);switch(agg){case "sum":return a.n?a.s:null;case "count":return a.n;case "avg":return a.k?a.s/a.k:null;case "min":return a.mn===Infinity?null:a.mn;case "max":return a.mx===-Infinity?null:a.mx;case "distinct":return a.set?a.set.size:0}return a.n}
+function accVal(a,agg,txt){if(isFx(agg)){var fv=fxVal(a,agg);return typeof fv==="string"&&!txt?null:fv}switch(agg){case "sum":return a.n?a.s:null;case "count":return a.n;case "avg":return a.k?a.s/a.k:null;case "min":return a.mn===Infinity?null:a.mn;case "max":return a.mx===-Infinity?null:a.mx;case "distinct":return a.set?a.set.size:0}return a.n}
 function measureOf(m){return m&&m.field&&m.field!=="*"&&FIELD[m.field]?m:{field:"*",agg:"count"}}
-function aggRows(rows,m){m=measureOf(m);var a=accNew(),rm=m.field==="*";for(var i=0;i<rows.length;i++)accAdd(a,rm?1:cvf(rows[i],m),m.agg,rm);return accVal(a,rm?"count":m.agg)}
-function mlabel(m){m=measureOf(m);if(isFx(m.agg))return m.agg.slice(1);return m.field==="*"?"Row count":AGGN[m.agg]+" of "+m.field}
+function aggRows(rows,m,txt){m=measureOf(m);var a=accNew(),rm=m.field==="*";for(var i=0;i<rows.length;i++)accAdd(a,rm?1:cvf(rows[i],m),m.agg,rm);return accVal(a,rm?"count":m.agg,txt)}
+function mlabel(m){m=measureOf(m);if(isFx(m.agg))return m.label||m.agg.slice(1);return m.field==="*"?"Row count":AGGN[m.agg]+" of "+m.field}
 
 /* ============ ingest ============ */
 function readBuf(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(new Uint8Array(r.result))};r.onerror=function(){rej(new Error("Could not read "+file.name))};r.readAsArrayBuffer(file)})}
@@ -900,7 +922,7 @@ function resolve(w,d){
     if(v==="@measure"||v==="@measure2"){var m=s[v.slice(1)];return m&&m.field!=="*"&&m.field!=="\u0192"?m.field:""}
     return s[v.slice(1)]||""}
   ["axis","axis2","series","x","y","rows","cols"].forEach(function(k){if(w[k])o[k]=f(w[k])});
-  function mm(m){if(m&&typeof m.field==="string"&&m.field[0]==="@"){var sm=s[m.field.slice(1)]||{field:"*",agg:"count"};return Object.assign({},sm,{label:m.label})}return m}
+  function mm(m){if(m&&typeof m.field==="string"&&m.field[0]==="@"){var sm=s[m.field.slice(1)]||{field:"*",agg:"count"};return Object.assign({},sm,{label:m.label||sm.label})}return m}
   ["value","value2","value3"].forEach(function(k){if(w[k])o[k]=mm(w[k])});
   if(w.measures)o.measures=w.measures.map(mm);
   if(w.pv){var pv=w.pv,rr=(pv.rows||[]).map(f).filter(Boolean),cc=(pv.cols||[]).map(f).filter(Boolean).filter(function(x){return rr.indexOf(x)<0}),vv=(pv.vals||[]).map(mm).filter(function(x){return x&&(x.field==="*"||FIELD[x.field])});
@@ -920,15 +942,16 @@ function fieldOptions(types,optional,withSlots){
   return out;
 }
 function fxDefault(){var n0=measures()[0];return "\u0192"+(n0?"SUM(["+n0.name+"])":"COUNT()")}
-function measureCtl(m,onchange,slots){
+function measureCtl(m,onchange,slots,noName){
   var F="\u0192",fopts=[];if(slots)fopts.push(["@measure","\u25c6 Dashboard measure"],["@measure2","\u25c6 Dashboard compare measure"]);
   fopts.push(["*","(row count)"],[F,"\u0192 Formula (ratio, KPI\u2026)"]);fopts=fopts.concat(fieldOptions(["num","text","date"],false,false));
   var aggs=sel(Object.keys(AGGN).map(function(k){return [k,AGGN[k]]}),isFx(m.agg)?"sum":m.agg,function(v){m.agg=v;onchange()});
   var fi=h("input",{type:"text",class:"cform",style:"width:100%;box-sizing:border-box;min-width:0;margin-bottom:4px",placeholder:"e.g. SUM([Late Count]) / COUNT() * 100",value:isFx(m.agg)?m.agg.slice(1):""});
   var ks=sel([["","Load from a defined KPI\u2026"]].concat(KPIS.map(function(k){return [String(k.id),k.name||k.formula]})),"",function(v){var k=KPIS.filter(function(x){return String(x.id)===v})[0];if(k){fi.value=k.fmt==="pct"?"("+k.formula+") * 100":k.formula;fi.dispatchEvent(new Event("change"))}ks.value=""});
   var st=h("div",{class:"hint",style:"margin:2px 0"});
-  var box=h("div",{class:"fxbox",style:"margin-top:4px"},[fi,ks,st]);
-  function show(){var on=m.field===F;box.style.display=on?"block":"none";if(on){var c=fxComp(String(m.agg).slice(1));st.textContent=c.err?"\u26a0 "+c.err:"\u2713 Formula OK \u2013 evaluated for each group in this visual. SUM( ), AVG( ), COUNT( ), SUMIF( ) \u2026 work as in KPIs."}}
+  var ln=h("input",{type:"text",class:"fxname",style:"width:100%;box-sizing:border-box;min-width:0;margin-bottom:4px",placeholder:"Heading to show (optional)",value:m.label||""});ln.addEventListener("change",function(){m.label=ln.value.trim();onchange()});
+  var box=h("div",{class:"fxbox",style:"margin-top:4px"},noName?[fi,ks,st]:[fi,ln,ks,st]);
+  function show(){var on=m.field===F;box.style.display=on?"block":"none";if(on){var c=fxComp(String(m.agg).slice(1));st.textContent=c.err?"\u26a0 "+c.err:c.row?"\u2713 Text formula \u2013 lists the results found in each cell, e.g. D \u00d72, R. Shows in pivots and summary tables only. For a chart, count one result: COUNTIF([Field]=\"D\").":"\u2713 Formula OK \u2013 evaluated for each group in this visual. SUM( ), AVG( ), COUNT( ), SUMIF( ) \u2026 work as in KPIs."}}
   fi.addEventListener("change",function(){m.agg=F+fi.value.trim();show();onchange()});
   var fsel=sel(fopts,m.field,function(v){
     if(isFx(m.agg)&&v!==F)m.agg=tf(v)==="num"?"sum":"count";
@@ -972,7 +995,7 @@ function cfgControls(w,redraw){
     else if(k==="ml"){
       var ml=h("div",{class:"wide"},[h("div",{class:"hint",text:"Measures"})]);
       w.measures.forEach(function(m,i){var lb=h("input",{type:"text",placeholder:"Label (optional)",value:m.label||""});lb.addEventListener("change",function(){m.label=lb.value;redraw()});
-        ml.appendChild(h("div",{class:"row2",style:"margin:3px 0"},[measureCtl(m,redraw,true),lb,h("button",{class:"sm",text:"\u2715",style:"flex:0 0 30px",onclick:function(){w.measures.splice(i,1);redraw(true)}})]))});
+        ml.appendChild(h("div",{class:"row2",style:"margin:3px 0"},[measureCtl(m,redraw,true,true),lb,h("button",{class:"sm",text:"\u2715",style:"flex:0 0 30px",onclick:function(){w.measures.splice(i,1);redraw(true)}})]))});
       ml.appendChild(h("button",{class:"sm",text:"+ Add measure",onclick:function(){w.measures.push({field:"*",agg:"count",label:""});redraw(true)}}));P.push(ml);
     }
   });
@@ -1071,12 +1094,12 @@ function drawWidget(wr,body,d){
     if(needAxis()){needFields(body);return}
     var by=[w.axis].concat(FIELD[w.axis2]?[w.axis2]:[]),map=new Map();
     rows.forEach(function(r){var k=by.map(function(f){return gk(r[f])}).join("\u0001"),e=map.get(k);if(!e){e={rows:[]};map.set(k,e)}e.rows.push(r)});
-    var list=Array.from(map.entries()).map(function(e){return {k:e[0].split("\u0001"),vals:w.measures.map(function(m){return aggRows(e[1].rows,m)})}});
-    var si=Math.max(0,w.measures.findIndex(function(m){return m.field!=="*"}));list.sort(function(a,b){return (b.vals[si]||0)-(a.vals[si]||0)});
-    var mxs=w.measures.map(function(_,i){return Math.max.apply(null,list.map(function(r){return Math.abs(r.vals[i]||0)}).concat([1e-9]))});
+    var list=Array.from(map.entries()).map(function(e){return {k:e[0].split("\u0001"),vals:w.measures.map(function(m){return aggRows(e[1].rows,m,true)})}});
+    var si=Math.max(0,w.measures.findIndex(function(m){return m.field!=="*"}));list.sort(function(a,b){return numOr0(b.vals[si])-numOr0(a.vals[si])});
+    var mxs=w.measures.map(function(_,i){return Math.max.apply(null,list.map(function(r){return Math.abs(numOr0(r.vals[i]))}).concat([1e-9]))});
     var html="<table><thead><tr>"+by.map(function(f){return "<th>"+esc(f)+"</th>"}).join("")+w.measures.map(function(m){return "<th class='n'>"+esc(m.label||mlabel(m))+"</th>"}).join("")+"</tr></thead><tbody>";
-    list.slice(0,200).forEach(function(r){html+="<tr>"+r.k.map(function(x){return "<td>"+esc(x)+"</td>"}).join("")+r.vals.map(function(v,i){var p=w.bars&&v&&w.measures[i].field!=="*"?Math.min(100,Math.abs(v)/mxs[i]*100):0;return "<td class='n'"+(p?" style='background:linear-gradient(90deg,rgba(47,111,219,.16) "+p.toFixed(0)+"%,transparent "+p.toFixed(0)+"%)'":"")+">"+fmt(v)+"</td>"}).join("")+"</tr>"});
-    html+="<tr class='tot'><td colspan='"+by.length+"'>Total ("+nfI.format(list.length)+" groups)</td>"+w.measures.map(function(m){return "<td class='n'>"+fmt(aggRows(rows,m))+"</td>"}).join("")+"</tr></tbody></table>";
+    list.slice(0,200).forEach(function(r){html+="<tr>"+r.k.map(function(x){return "<td>"+esc(x)+"</td>"}).join("")+r.vals.map(function(v,i){var p=w.bars&&v&&typeof v==="number"&&w.measures[i].field!=="*"?Math.min(100,Math.abs(v)/mxs[i]*100):0;return "<td class='n'"+(p?" style='background:linear-gradient(90deg,rgba(47,111,219,.16) "+p.toFixed(0)+"%,transparent "+p.toFixed(0)+"%)'":"")+">"+fmt(v)+"</td>"}).join("")+"</tr>"});
+    html+="<tr class='tot'><td colspan='"+by.length+"'>Total ("+nfI.format(list.length)+" groups)</td>"+w.measures.map(function(m){return "<td class='n'>"+fmt(aggRows(rows,m,true))+"</td>"}).join("")+"</tr></tbody></table>";
     body.appendChild(h("div",{class:"tw",style:"max-height:380px",html:html}));return;
   }
   if(t==="heat"){
@@ -1821,14 +1844,14 @@ function drawPivot(P,tb,note){P=P||PV;tb=tb||$("pvtable");note=note||$("pvnote")
   });
   P._out={kids:kids};if(P===PV)PVOUT=P._out;
   var colKeys=Array.from(colset).sort(cmp);
-  function val(pk,ck,i){var m=cells.get(pk),a=m&&m.get(ck);return a?accVal(a[i],vs[i].field==="*"?"count":vs[i].agg):null}
+  function val(pk,ck,i){var m=cells.get(pk),a=m&&m.get(ck);return a?accVal(a[i],vs[i].field==="*"?"count":vs[i].agg,true):null}
   function shown(pk,ck,i){
-    var v=val(pk,ck,i);if(v===null||P.show==="val")return v;
-    var d=P.show==="gt"?val("",TOT,i):P.show==="row"?val(pk,TOT,i):val("",ck,i);return d?v/d:null}
-  function f(v){return v===null?"":(P.show==="val"?fmt(v,P.dec):(v*100).toFixed(1)+"%")}
+    var v=val(pk,ck,i);if(v===null||P.show==="val"||typeof v==="string")return v;
+    var d=P.show==="gt"?val("",TOT,i):P.show==="row"?val(pk,TOT,i):val("",ck,i);return d&&typeof d==="number"?v/d:null}
+  function f(v){return v===null?"":(P.show==="val"||typeof v==="string"?fmt(v,P.dec):(v*100).toFixed(1)+"%")}
   var sortFn=function(a,b,path){
     if(P.sort==="label")return cmp(a,b);if(P.sort==="labeld")return cmp(b,a);
-    var va=val(path.concat([a]).join(SEP),TOT,0)||0,vb=val(path.concat([b]).join(SEP),TOT,0)||0;return P.sort==="vald"?vb-va:va-vb};
+    var va=numOr0(val(path.concat([a]).join(SEP),TOT,0)),vb=numOr0(val(path.concat([b]).join(SEP),TOT,0));return P.sort==="vald"?vb-va:va-vb};
   var out=[],cap=3000,capped=false,dpr=[];
   function walk(path,level){
     var ks=Array.from(kids.get(path.join(SEP))||[]).sort(function(a,b){return sortFn(a,b,path)});
@@ -1845,9 +1868,9 @@ function drawPivot(P,tb,note){P=P||PV;tb=tb||$("pvtable");note=note||$("pvnote")
   thead+="</thead>";
   var body="<tbody>",hm=null;
   if(P.heat){hm=vs.map(function(){return {mn:Infinity,mx:-Infinity}});
-    out.forEach(function(r){if(r.hk&&!P.collapsed.has(r.pk))return;(cf.length?colKeys:[TOT]).forEach(function(c){vs.forEach(function(_,i){var x=shown(r.pk,c,i);if(x===null)return;if(x<hm[i].mn)hm[i].mn=x;if(x>hm[i].mx)hm[i].mx=x})})})}
+    out.forEach(function(r){if(r.hk&&!P.collapsed.has(r.pk))return;(cf.length?colKeys:[TOT]).forEach(function(c){vs.forEach(function(_,i){var x=shown(r.pk,c,i);if(typeof x!=="number")return;if(x<hm[i].mn)hm[i].mn=x;if(x>hm[i].mx)hm[i].mx=x})})})}
   function heatStyle(x,i){
-    if(!hm||x===null||hm[i].mn===Infinity)return "";var s=hm[i],al;
+    if(!hm||typeof x!=="number"||hm[i].mn===Infinity)return "";var s=hm[i],al;
     if(s.mn<0&&s.mx>0){var neg=x<0;al=neg?x/s.mn:x/s.mx;al=Math.max(0,Math.min(1,al));return " style='background:rgba("+(neg?"201,52,47":"47,111,219")+","+(al*.7).toFixed(2)+");color:"+(al>.6?"#fff":"inherit")+"'"}
     var rg=s.mx-s.mn;al=rg?(x-s.mn)/rg:.5;return " style='background:rgba(47,111,219,"+(al*.7+.04).toFixed(2)+");color:"+(al>.62?"#fff":"inherit")+"'";
   }
