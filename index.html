@@ -395,6 +395,7 @@ function retype(){
   DATA=RAW.map(function(r){var o={};for(var i=0;i<COLN.length;i++){var c=COLN[i];o[c]=coerce(r[c],types[c])}return o});
   COLN.forEach(function(c){if(types[c]==="date")["Year","Quarter","Month"].forEach(function(g){var n=c+" ["+g+"]";COLS.push({name:n,type:"text",derived:true,of:c,g:g});for(var i=0;i<DATA.length;i++)DATA[i][n]=dpart(DATA[i][c],g)})});
   COLS.forEach(function(c){FIELD[c.name]=c});
+  FIELD["\u0192"]={name:"\u0192",type:"num",pseudo:true};
   applyCalc();
 }
 function tf(f){return FIELD[f]?FIELD[f].type:"text"}
@@ -408,16 +409,22 @@ function dates(){return COLS.filter(function(c){return c.type==="date"})}
 /* ============ aggregation ============ */
 var AGGN={sum:"Sum",avg:"Average",count:"Count",min:"Min",max:"Max",distinct:"Distinct count"};
 function accNew(){return {n:0,k:0,s:0,mn:Infinity,mx:-Infinity,set:null}}
+var FXC={};
+function isFx(agg){return typeof agg==="string"&&agg.charCodeAt(0)===402}
+function cvf(r,m){return m.field==="\u0192"?r:r[m.field]}
+function fxComp(src){var c=FXC[src];if(c)return c;try{var a=parseF(src);checkF(a,"agg");c={ast:a}}catch(e){c={err:e.message}}FXC[src]=c;return c}
+function fxVal(a,agg){if(a._v!==undefined)return a._v;var c=fxComp(agg.slice(1)),v=null;if(c.ast){try{v=nz(evF(c.ast,{rows:a.rows||[]}))}catch(e){v=null}}a._v=v;return v}
 function accAdd(a,v,agg,rowMode){
+  if(isFx(agg)){(a.rows||(a.rows=[])).push(v);a._v=undefined;return}
   if(rowMode){a.n++;return}
   if(v===null||v===undefined)return;a.n++;
   if(agg==="distinct"){(a.set||(a.set=new Set())).add(v instanceof Date?+v:v);return}
   if(typeof v==="number"){a.k++;a.s+=v;if(v<a.mn)a.mn=v;if(v>a.mx)a.mx=v}
 }
-function accVal(a,agg){switch(agg){case "sum":return a.n?a.s:null;case "count":return a.n;case "avg":return a.k?a.s/a.k:null;case "min":return a.mn===Infinity?null:a.mn;case "max":return a.mx===-Infinity?null:a.mx;case "distinct":return a.set?a.set.size:0}return a.n}
+function accVal(a,agg){if(isFx(agg))return fxVal(a,agg);switch(agg){case "sum":return a.n?a.s:null;case "count":return a.n;case "avg":return a.k?a.s/a.k:null;case "min":return a.mn===Infinity?null:a.mn;case "max":return a.mx===-Infinity?null:a.mx;case "distinct":return a.set?a.set.size:0}return a.n}
 function measureOf(m){return m&&m.field&&m.field!=="*"&&FIELD[m.field]?m:{field:"*",agg:"count"}}
-function aggRows(rows,m){m=measureOf(m);var a=accNew(),rm=m.field==="*";for(var i=0;i<rows.length;i++)accAdd(a,rm?1:rows[i][m.field],m.agg,rm);return accVal(a,rm?"count":m.agg)}
-function mlabel(m){m=measureOf(m);return m.field==="*"?"Row count":AGGN[m.agg]+" of "+m.field}
+function aggRows(rows,m){m=measureOf(m);var a=accNew(),rm=m.field==="*";for(var i=0;i<rows.length;i++)accAdd(a,rm?1:cvf(rows[i],m),m.agg,rm);return accVal(a,rm?"count":m.agg)}
+function mlabel(m){m=measureOf(m);if(isFx(m.agg))return m.agg.slice(1);return m.field==="*"?"Row count":AGGN[m.agg]+" of "+m.field}
 
 /* ============ ingest ============ */
 function readBuf(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(new Uint8Array(r.result))};r.onerror=function(){rej(new Error("Could not read "+file.name))};r.readAsArrayBuffer(file)})}
@@ -911,14 +918,23 @@ function fieldOptions(types,optional,withSlots){
   return out;
 }
 function measureCtl(m,onchange,slots){
-  var fopts=[];if(slots)fopts.push(["@measure","\u25c6 Dashboard measure"],["@measure2","\u25c6 Dashboard compare measure"]);
-  fopts.push(["*","(row count)"]);fopts=fopts.concat(fieldOptions(["num","text","date"],false,false));
-  var aggs=sel(Object.keys(AGGN).map(function(k){return [k,AGGN[k]]}),m.agg,function(v){m.agg=v;onchange()});
-  var fsel=sel(fopts,m.field,function(v){m.field=v;
-    if(v[0]==="@"){}else if(v==="*")m.agg="count";else if(tf(v)!=="num"&&["sum","avg","min","max"].indexOf(m.agg)>=0)m.agg="count";else if(tf(v)==="num"&&m.agg==="count")m.agg="sum";
-    aggs.value=m.agg;aggs.disabled=v[0]==="@"||v==="*";onchange()});
-  aggs.disabled=m.field[0]==="@"||m.field==="*";
-  return h("div",{class:"row2"},[fsel,aggs]);
+  var F="\u0192",fopts=[];if(slots)fopts.push(["@measure","\u25c6 Dashboard measure"],["@measure2","\u25c6 Dashboard compare measure"]);
+  fopts.push(["*","(row count)"],[F,"\u0192 Formula (ratio, KPI\u2026)"]);fopts=fopts.concat(fieldOptions(["num","text","date"],false,false));
+  var aggs=sel(Object.keys(AGGN).map(function(k){return [k,AGGN[k]]}),isFx(m.agg)?"sum":m.agg,function(v){m.agg=v;onchange()});
+  var fi=h("input",{type:"text",class:"cform",style:"width:100%;box-sizing:border-box;min-width:0;margin-bottom:4px",placeholder:"e.g. SUM([Late Count]) / COUNT() * 100",value:isFx(m.agg)?m.agg.slice(1):""});
+  var ks=sel([["","Load from a defined KPI\u2026"]].concat(KPIS.map(function(k){return [String(k.id),k.name||k.formula]})),"",function(v){var k=KPIS.filter(function(x){return String(x.id)===v})[0];if(k){fi.value=k.fmt==="pct"?"("+k.formula+") * 100":k.formula;fi.dispatchEvent(new Event("change"))}ks.value=""});
+  var st=h("div",{class:"hint",style:"margin:2px 0"});
+  var box=h("div",{class:"fxbox",style:"margin-top:4px"},[fi,ks,st]);
+  function show(){var on=m.field===F;box.style.display=on?"block":"none";if(on){var c=fxComp(String(m.agg).slice(1));st.textContent=c.err?"\u26a0 "+c.err:"\u2713 Formula OK \u2013 evaluated for each group in this visual. SUM( ), AVG( ), COUNT( ), SUMIF( ) \u2026 work as in KPIs."}}
+  fi.addEventListener("change",function(){m.agg=F+fi.value.trim();show();onchange()});
+  var fsel=sel(fopts,m.field,function(v){
+    if(isFx(m.agg)&&v!==F)m.agg=tf(v)==="num"?"sum":"count";
+    m.field=v;
+    if(v===F){if(!isFx(m.agg)){var n0=measures()[0];m.agg=F+(n0?"SUM(["+n0.name+"])":"COUNT()");fi.value=m.agg.slice(1)}}
+    else if(v[0]==="@"){}else if(v==="*")m.agg="count";else if(tf(v)!=="num"&&["sum","avg","min","max"].indexOf(m.agg)>=0)m.agg="count";else if(tf(v)==="num"&&m.agg==="count")m.agg="sum";
+    aggs.value=isFx(m.agg)?"sum":m.agg;aggs.disabled=v[0]==="@"||v==="*"||v===F;aggs.style.display=v===F?"none":"";show();onchange()});
+  aggs.disabled=m.field[0]==="@"||m.field==="*"||m.field===F;aggs.style.display=m.field===F?"none":"";show();
+  return h("div",{},[h("div",{class:"row2"},[fsel,aggs]),box]);
 }
 function cfgControls(w,redraw){
   var P=[];
@@ -968,7 +984,7 @@ function sortKeys(keys,mode,valOf){
 function grpM(rows,axis,ms,sort,top,cap){
   var map=new Map();
   rows.forEach(function(r){var k=gk(r[axis]),a=map.get(k);if(!a){a=ms.map(function(){return accNew()});map.set(k,a)}
-    for(var i=0;i<ms.length;i++){var m=ms[i];accAdd(a[i],m.field==="*"?1:r[m.field],m.agg,m.field==="*")}});
+    for(var i=0;i<ms.length;i++){var m=ms[i];accAdd(a[i],m.field==="*"?1:cvf(r,m),m.agg,m.field==="*")}});
   var ag=function(i){return ms[i].field==="*"?"count":ms[i].agg},keys=Array.from(map.keys());
   keys=sortKeys(keys,sort||"val",function(k){return accVal(map.get(k)[0],ag(0))});
   if(top&&keys.length>top&&(sort==="val"||sort==="vala"||!sort))keys=keys.slice(0,top);
@@ -977,17 +993,17 @@ function grpM(rows,axis,ms,sort,top,cap){
 }
 function groupSeries(rows,w){
   var m=measureOf(w.value),rm=m.field==="*",axis=w.axis,ser=w.series;
-  var catAcc=new Map();rows.forEach(function(r){var k=gk(r[axis]),a=catAcc.get(k);if(!a){a=accNew();catAcc.set(k,a)}accAdd(a,rm?1:r[m.field],m.agg,rm)});
+  var catAcc=new Map();rows.forEach(function(r){var k=gk(r[axis]),a=catAcc.get(k);if(!a){a=accNew();catAcc.set(k,a)}accAdd(a,rm?1:cvf(r,m),m.agg,rm)});
   var agg=rm?"count":m.agg,cvals=function(k){return accVal(catAcc.get(k),agg)};
   var mode=w.tpl==="donut"?"val":(w.sort||"asc"),isTime=w.tpl==="line"||w.tpl==="area",keys=sortKeys(Array.from(catAcc.keys()),isTime?"asc":mode,cvals),keep=null;
   if(!isTime&&(mode==="val"||mode==="vala")&&w.top&&keys.length>w.top){keep=new Set(keys.slice(0,w.top))}
   var cap=isTime?200:60;if(keys.length>cap&&!keep)keys=keys.slice(0,cap);
   var smap=null;
-  if(ser){var sa=new Map();rows.forEach(function(r){var k=gk(r[ser]),a=sa.get(k);if(!a){a=accNew();sa.set(k,a)}accAdd(a,rm?1:r[m.field],m.agg,rm)});
+  if(ser){var sa=new Map();rows.forEach(function(r){var k=gk(r[ser]),a=sa.get(k);if(!a){a=accNew();sa.set(k,a)}accAdd(a,rm?1:cvf(r,m),m.agg,rm)});
     var sk=sortKeys(Array.from(sa.keys()),"val",function(k){return accVal(sa.get(k),agg)});smap=new Set(sk.slice(0,8))}
   var grid=new Map();
   rows.forEach(function(r){var c=gk(r[axis]);if(keep&&!keep.has(c)){if(w.tpl!=="donut")return;c="Other"}var s=ser?gk(r[ser]):m.field==="*"?"Rows":mlabel(m);if(smap&&!smap.has(s))s="Other";
-    var key=c+"\u0001"+s,a=grid.get(key);if(!a){a=accNew();grid.set(key,a)}accAdd(a,rm?1:r[m.field],m.agg,rm)});
+    var key=c+"\u0001"+s,a=grid.get(key);if(!a){a=accNew();grid.set(key,a)}accAdd(a,rm?1:cvf(r,m),m.agg,rm)});
   var cs=keep?keys.filter(function(k){return keep.has(k)}):keys.slice();
   if(keep&&w.tpl==="donut"&&Array.from(grid.keys()).some(function(k){return k.indexOf("Other\u0001")===0}))cs.push("Other");
   var snames=[];grid.forEach(function(_,k){var s=k.split("\u0001")[1];if(snames.indexOf(s)<0)snames.push(s)});
@@ -1027,7 +1043,7 @@ function drawWidget(wr,body,d){
     var gk1=h("div",{class:"kpis"});
     w.measures.forEach(function(m){var v=aggRows(rows,m),all=aggRows(DATA,m),filtered=rows.length!==DATA.length&&(m.agg==="sum"||m.agg==="count");
       var kc=h("div",{class:"kpi"},[h("div",{class:"l",text:m.label||mlabel(m)}),h("div",{class:"v",text:fmt(v)}),h("div",{class:"s",text:filtered?"of "+fmt(all)+" unfiltered ("+(all?(v/all*100).toFixed(1):"0")+"%)":"\u00a0"})]);
-      mkDrill(kc,"Rows behind: "+(m.label||mlabel(m)),"Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)"),function(){return m.field==="*"?FILT:FILT.filter(function(r){return r[m.field]!==null&&r[m.field]!==undefined})});
+      mkDrill(kc,"Rows behind: "+(m.label||mlabel(m)),"Within the current filters"+(filtersText()?": "+esc(filtersText()):" (none applied)"),function(){return m.field==="*"||isFx(m.agg)?FILT:FILT.filter(function(r){return r[m.field]!==null&&r[m.field]!==undefined})});
       gk1.appendChild(kc)});
     body.appendChild(gk1);return;
   }
@@ -1063,9 +1079,9 @@ function drawWidget(wr,body,d){
   if(t==="heat"){
     if(needAxis("rows")||needAxis("cols")){needFields(body);return}
     var m=measureOf(w.value),rm=m.field==="*",ra=new Map(),ca=new Map();
-    rows.forEach(function(r){var a=gk(r[w.rows]),c=gk(r[w.cols]),x=ra.get(a)||accNew();ra.set(a,x);accAdd(x,rm?1:r[m.field],m.agg,rm);x=ca.get(c)||accNew();ca.set(c,x);accAdd(x,rm?1:r[m.field],m.agg,rm)});
+    rows.forEach(function(r){var a=gk(r[w.rows]),c=gk(r[w.cols]),x=ra.get(a)||accNew();ra.set(a,x);accAdd(x,rm?1:cvf(r,m),m.agg,rm);x=ca.get(c)||accNew();ca.set(c,x);accAdd(x,rm?1:cvf(r,m),m.agg,rm)});
     var ag=rm?"count":m.agg,rk=sortKeys(Array.from(ra.keys()),"val",function(k){return accVal(ra.get(k),ag)}).slice(0,w.top||15),ck=sortKeys(Array.from(ca.keys()),"asc").slice(0,w.top||15),cell=new Map(),mx=0;
-    rows.forEach(function(r){var a=gk(r[w.rows]),c=gk(r[w.cols]);if(rk.indexOf(a)<0||ck.indexOf(c)<0)return;var key=a+"\u0001"+c,x=cell.get(key)||accNew();cell.set(key,x);accAdd(x,rm?1:r[m.field],m.agg,rm)});
+    rows.forEach(function(r){var a=gk(r[w.rows]),c=gk(r[w.cols]);if(rk.indexOf(a)<0||ck.indexOf(c)<0)return;var key=a+"\u0001"+c,x=cell.get(key)||accNew();cell.set(key,x);accAdd(x,rm?1:cvf(r,m),m.agg,rm)});
     cell.forEach(function(x){var v=Math.abs(accVal(x,ag)||0);if(v>mx)mx=v});
     var hh="<table><thead><tr><th>"+esc(w.rows)+" \\ "+esc(w.cols)+"</th>"+ck.map(function(c){return "<th class='n'>"+esc(c)+"</th>"}).join("")+"</tr></thead><tbody>";
     rk.forEach(function(a){hh+="<tr><td>"+esc(a)+"</td>"+ck.map(function(c){var x=cell.get(a+"\u0001"+c),v=x?accVal(x,ag):null,al=v&&mx?Math.min(1,Math.abs(v)/mx):0;return "<td class='n' style='background:rgba(47,111,219,"+(al*.75).toFixed(2)+");color:"+(al>.5?"#fff":"inherit")+"'>"+(v===null?"":fmt(v))+"</td>"}).join("")+"</tr>"});
@@ -1090,7 +1106,7 @@ function drawWidget(wr,body,d){
   if(t==="multiples"){
     if(needAxis()||needAxis("series")){needFields(body,"Pick an axis (time / order) and a field to split panels by.");return}
     var mM=measureOf(w.value),rmM=mM.field==="*",agM=rmM?"count":mM.agg,all=grpM(rows,w.axis,[mM],"asc",0,120),sp=new Map();
-    rows.forEach(function(r){var k=gk(r[w.series]),a=sp.get(k);if(!a){a={tot:accNew(),cats:new Map()};sp.set(k,a)}accAdd(a.tot,rmM?1:r[mM.field],mM.agg,rmM);var c=gk(r[w.axis]),x=a.cats.get(c);if(!x){x=accNew();a.cats.set(c,x)}accAdd(x,rmM?1:r[mM.field],mM.agg,rmM)});
+    rows.forEach(function(r){var k=gk(r[w.series]),a=sp.get(k);if(!a){a={tot:accNew(),cats:new Map()};sp.set(k,a)}accAdd(a.tot,rmM?1:cvf(r,mM),mM.agg,rmM);var c=gk(r[w.axis]),x=a.cats.get(c);if(!x){x=accNew();a.cats.set(c,x)}accAdd(x,rmM?1:cvf(r,mM),mM.agg,rmM)});
     var pk=Array.from(sp.keys()).sort(function(a,b){return (accVal(sp.get(b).tot,agM)||0)-(accVal(sp.get(a).tot,agM)||0)}).slice(0,w.top||6),series=pk.map(function(k){return all.cats.map(function(c){var x=sp.get(k).cats.get(c);return x?accVal(x,agM):null})}),gmax=Math.max.apply(null,[].concat.apply([],series).map(function(v){return v||0}).concat([1]));
     var wrap=h("div",{class:"mm"});body.appendChild(wrap);
     pk.forEach(function(k,i){var c=h("canvas"),box=h("div",{class:"mp"},[h("b",{text:k}),h("div",{class:"mc"},[c])]);wrap.appendChild(box);
@@ -1416,6 +1432,7 @@ function callF(a,cx){
 }
 /* calculated fields: added as numeric columns after the real ones */
 function applyCalc(){
+  FXC={};
   CALC.forEach(function(cf){
     cf.err=null;cf.ok=false;
     var nm=(cf.name||"").trim();
@@ -1798,7 +1815,7 @@ function drawPivot(P,tb,note){P=P||PV;tb=tb||$("pvtable");note=note||$("pvnote")
   FILT.forEach(function(r){
     var rv=rf.map(function(f){return gk(r[f])}),ck=cf.length?cf.map(function(f){return gk(r[f])}).join(" | "):null;if(ck!==null)colset.add(ck);
     for(var L=0;L<=rv.length;L++){var pk=rv.slice(0,L).join(SEP),m=cells.get(pk);if(!m){m=new Map();cells.set(pk,m)}
-      [TOT,ck].forEach(function(c){if(c===null)return;var a=m.get(c);if(!a){a=vs.map(accNew);m.set(c,a)}for(var i=0;i<vs.length;i++){var v=vs[i];accAdd(a[i],v.field==="*"?1:r[v.field],v.agg,v.field==="*")}});
+      [TOT,ck].forEach(function(c){if(c===null)return;var a=m.get(c);if(!a){a=vs.map(accNew);m.set(c,a)}for(var i=0;i<vs.length;i++){var v=vs[i];accAdd(a[i],v.field==="*"?1:cvf(r,v),v.agg,v.field==="*")}});
       if(L>0){var pp=rv.slice(0,L-1).join(SEP),s=kids.get(pp);if(!s){s=new Set();kids.set(pp,s)}s.add(rv[L-1])}}
   });
   P._out={kids:kids};if(P===PV)PVOUT=P._out;
@@ -1902,10 +1919,11 @@ function cfgOut(){
 }
 function layoutRefs(c){
   var S=new Set(),calcNames=new Set((c.calc||[]).map(function(x){return x.name}));
-  function add(n){if(typeof n==="string"&&n&&n!=="*"&&n.charAt(0)!=="@"&&!calcNames.has(n))S.add(n)}
+  function add(n){if(typeof n==="string"&&n&&n!=="*"&&n!=="\u0192"&&n.charAt(0)!=="@"&&!calcNames.has(n))S.add(n)}
+  function addM(m){if(m&&typeof m.agg==="string"&&m.agg.charAt(0)==="\u0192")m.agg.replace(/\[([^\]]+)\]/g,function(_,n){add(n.trim());return ""})}
   (c.filters||[]).forEach(function(f){add(f.field)});
-  (c.dashboards||[]).forEach(function(d){var s=d.slots||{};["cat1","cat2","date"].forEach(function(k){add(s[k])});[s.measure,s.measure2].forEach(function(m){if(m)add(m.field)});
-    (d.widgets||[]).forEach(function(w){["axis","axis2","series","x","y","rows","cols"].forEach(function(k){add(w[k])});["value","value2","value3"].forEach(function(k){if(w[k])add(w[k].field)});(w.measures||[]).forEach(function(m){add(m.field)});if(w.pv){(w.pv.rows||[]).concat(w.pv.cols||[]).forEach(add);(w.pv.vals||[]).forEach(function(v){add(v.field)})}})});
+  (c.dashboards||[]).forEach(function(d){var s=d.slots||{};["cat1","cat2","date"].forEach(function(k){add(s[k])});[s.measure,s.measure2].forEach(function(m){if(m){add(m.field);addM(m)}});
+    (d.widgets||[]).forEach(function(w){["axis","axis2","series","x","y","rows","cols"].forEach(function(k){add(w[k])});["value","value2","value3"].forEach(function(k){if(w[k]){add(w[k].field);addM(w[k])}});(w.measures||[]).forEach(function(m){add(m.field);addM(m)});if(w.pv){(w.pv.rows||[]).concat(w.pv.cols||[]).forEach(add);(w.pv.vals||[]).forEach(function(v){add(v.field);addM(v)})}})});
   var p=c.pivot||{};(p.rows||[]).concat(p.cols||[]).forEach(add);(p.vals||[]).forEach(function(v){add(v.field)});
   (c.calc||[]).concat(c.kpis||[]).forEach(function(x){String(x.formula||"").replace(/\[([^\]]+)\]/g,function(_,n){add(n.trim());return ""})});
   return Array.from(S);
