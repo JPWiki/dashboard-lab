@@ -546,16 +546,18 @@ async function handleFiles(files){
   }
   var rej=rejected.length?" &middot; <b style='color:var(--over)'>Rejected:</b> "+rejected.map(esc).join("; "):"";
   if(!info.length){status("<b>Nothing was loaded.</b>"+rej+(hadData?" The existing data is unchanged.":""),"err");return}
+  if(MODE==="replace")dropSampleCalc();
   finishIngest();
   var replaced=MODE==="replace"&&!hadData||MODE==="replace";
   status("<b>"+(replaced?"Loaded ":"Appended ")+esc(info.join(", "))+"</b> &middot; "+nfI.format(added)+" row(s) "+(replaced?"loaded":"added")+(skipped?" &middot; "+skipped+" duplicate row(s) skipped":"")+" &middot; total now "+nfI.format(RAW.length)+" rows &times; "+COLN.length+" columns"+(replaced?"":" (previously "+nfI.format(prev)+")")+(notes.length?" &middot; "+notes.map(esc).join("; "):"")+rej,rejected.length?"err":"ok");
 }
 function loadRowsDirect(rows,name){var sk=merge(rows,MODE==="replace"?"replace":"append",name);finishIngest();status("<b>"+(MODE==="replace"?"Loaded":"Appended")+" sample data</b> &middot; "+(sk?nfI.format(sk)+" duplicate row(s) skipped &middot; ":"")+"now "+nfI.format(RAW.length)+" rows","ok")}
+var RESUG=false;
 function finishIngest(){
   var firstLoad=!DATA.length&&!FILTERS.length,pend=PENDING;PENDING=null;
   retype();sanitize();
   if(pend&&!RESTORING){var miss=layoutRefs(pend).filter(function(n){return !FIELD[n]});if(miss.length)setTimeout(function(){status("<b>Your last layout was applied</b>"+missingText({missing:miss,total:layoutRefs(pend).length}),"err")},0)}
-  if(!KPIS.length&&firstLoad)KPIS=suggestKpis();
+  if(!KPIS.length&&(firstLoad||RESUG))KPIS=suggestKpis();RESUG=false;
   if(!FILTERS.length&&firstLoad)suggestFilters(true);
   if(!DASH.length)newDash("exec");
   if(!PV.rows.length&&!PV.vals.length)pivotDefaults();
@@ -895,7 +897,7 @@ function resolve(w,d){
   var s=d.slots,o=Object.assign({},w);
   function f(v){if(typeof v!=="string"||v[0]!=="@")return v;
     if(v==="@date"){if(!s.date)return "";return s.grain==="Day"?s.date:s.date+" ["+s.grain+"]"}
-    if(v==="@measure"||v==="@measure2"){var m=s[v.slice(1)];return m&&m.field!=="*"?m.field:""}
+    if(v==="@measure"||v==="@measure2"){var m=s[v.slice(1)];return m&&m.field!=="*"&&m.field!=="\u0192"?m.field:""}
     return s[v.slice(1)]||""}
   ["axis","axis2","series","x","y","rows","cols"].forEach(function(k){if(w[k])o[k]=f(w[k])});
   function mm(m){if(m&&typeof m.field==="string"&&m.field[0]==="@"){var sm=s[m.field.slice(1)]||{field:"*",agg:"count"};return Object.assign({},sm,{label:m.label})}return m}
@@ -917,6 +919,7 @@ function fieldOptions(types,optional,withSlots){
   if(types.indexOf("num")>=0&&gN.length)out.push({group:"Numbers",items:gN});
   return out;
 }
+function fxDefault(){var n0=measures()[0];return "\u0192"+(n0?"SUM(["+n0.name+"])":"COUNT()")}
 function measureCtl(m,onchange,slots){
   var F="\u0192",fopts=[];if(slots)fopts.push(["@measure","\u25c6 Dashboard measure"],["@measure2","\u25c6 Dashboard compare measure"]);
   fopts.push(["*","(row count)"],[F,"\u0192 Formula (ratio, KPI\u2026)"]);fopts=fopts.concat(fieldOptions(["num","text","date"],false,false));
@@ -930,7 +933,7 @@ function measureCtl(m,onchange,slots){
   var fsel=sel(fopts,m.field,function(v){
     if(isFx(m.agg)&&v!==F)m.agg=tf(v)==="num"?"sum":"count";
     m.field=v;
-    if(v===F){if(!isFx(m.agg)){var n0=measures()[0];m.agg=F+(n0?"SUM(["+n0.name+"])":"COUNT()");fi.value=m.agg.slice(1)}}
+    if(v===F){if(!isFx(m.agg)){m.agg=fxDefault();fi.value=m.agg.slice(1)}}
     else if(v[0]==="@"){}else if(v==="*")m.agg="count";else if(tf(v)!=="num"&&["sum","avg","min","max"].indexOf(m.agg)>=0)m.agg="count";else if(tf(v)==="num"&&m.agg==="count")m.agg="sum";
     aggs.value=isFx(m.agg)?"sum":m.agg;aggs.disabled=v[0]==="@"||v==="*"||v===F;aggs.style.display=v===F?"none":"";show();onchange()});
   aggs.disabled=m.field[0]==="@"||m.field==="*"||m.field===F;aggs.style.display=m.field===F?"none":"";show();
@@ -1239,9 +1242,7 @@ function widgetEl(w,d){
 function slotsBar(d){
   var s=d.slots,box=h("div",{class:"slots"});
   function L(txt,el){return h("label",{},[txt,el])}
-  function pm(m){var aggs=sel(Object.keys(AGGN).map(function(k){return [k,AGGN[k]]}),m.agg,function(v){m.agg=v;renderDash()});
-    var f=sel([["*","(row count)"]].concat(fieldOptions(["num","text","date"],false,false)),m.field,function(v){m.field=v;if(v==="*")m.agg="count";else if(tf(v)!=="num"&&["sum","avg","min","max"].indexOf(m.agg)>=0)m.agg="count";else if(tf(v)==="num"&&m.agg==="count")m.agg="sum";renderDash()});
-    aggs.disabled=m.field==="*";return h("div",{class:"row2"},[f,aggs])}
+  function pm(m){return measureCtl(m,renderDash,false)}
   box.appendChild(h("div",{class:"wide hint",html:"<b>Dashboard fields</b> &mdash; every visual marked &#9670; follows these. Change one to test a different field combination."}));
   box.appendChild(L("Measure",pm(s.measure)));box.appendChild(L("Compare measure",pm(s.measure2)));
   box.appendChild(L("Category 1",sel(fieldOptions(TD,true,false),s.cat1||"",function(v){s.cat1=v;renderDash()})));
@@ -1760,14 +1761,14 @@ function pvDrop(zone,e,beforeIdx){
 function pvPlace(d,zone,beforeIdx){
   var f=d.f;
   if(d.from==="rows")PV.rows.splice(d.idx,1);else if(d.from==="cols")PV.cols.splice(d.idx,1);else if(d.from==="vals")PV.vals.splice(d.idx,1);
-  if(zone==="rows"||zone==="cols"){if(f==="*")return renderPivot();var other=zone==="rows"?"cols":"rows";PV[other]=PV[other].filter(function(x){return x!==f});PV[zone]=PV[zone].filter(function(x){return x!==f});
+  if(zone==="rows"||zone==="cols"){if(f==="*"||f==="\u0192")return renderPivot();var other=zone==="rows"?"cols":"rows";PV[other]=PV[other].filter(function(x){return x!==f});PV[zone]=PV[zone].filter(function(x){return x!==f});
     if(beforeIdx==null||beforeIdx>PV[zone].length)PV[zone].push(f);else PV[zone].splice(beforeIdx,0,f)}
-  else if(zone==="vals"){var obj=d.from==="vals"&&d.obj?d.obj:(f==="*"?{field:"*",agg:"count"}:{field:f,agg:tf(f)==="num"?"sum":"count"});
+  else if(zone==="vals"){var obj=d.from==="vals"&&d.obj?d.obj:(f==="*"?{field:"*",agg:"count"}:f==="\u0192"?{field:f,agg:fxDefault()}:{field:f,agg:tf(f)==="num"?"sum":"count"});
     if(beforeIdx==null||beforeIdx>PV.vals.length)PV.vals.push(obj);else PV.vals.splice(beforeIdx,0,obj)}
   PV.collapsed=new Set();PV.cw=null;renderPivot();
 }
 function pvChip(name,zone,idx,extra){
-  var c=h("span",{class:"chip",draggable:"true"},[h("i",{text:pvIcon(name)}),h("span",{text:name==="*"?"Row count":name,style:"overflow:hidden;text-overflow:ellipsis"})]);
+  var c=h("span",{class:"chip",draggable:"true"},[h("i",{text:pvIcon(name)}),h("span",{text:name==="*"?"Row count":name==="\u0192"?"Formula":name,style:"overflow:hidden;text-overflow:ellipsis"})]);
   c.addEventListener("dragstart",function(e){e.dataTransfer.setData("text/plain",JSON.stringify({f:name,from:zone,idx:idx,obj:extra&&extra.obj}))});
   if(zone!=="list"){c.addEventListener("dragover",function(e){e.preventDefault()});c.addEventListener("drop",function(e){pvDrop(zone,e,idx)})}
   return c;
@@ -1775,15 +1776,15 @@ function pvChip(name,zone,idx,extra){
 function renderPivot(){
   /* field list */
   var q=($("fsearch").value||"").toLowerCase(),fl=$("flistp");fl.innerHTML="";
-  var all=[{name:"*"}].concat(COLS);
-  all.filter(function(c){return !q||c.name.toLowerCase().indexOf(q)>=0}).forEach(function(c){var ch=pvChip(c.name,"list",0);ch.title="Drag, or double-click to add";ch.addEventListener("dblclick",function(){pvPlace({f:c.name,from:"list"},(c.name==="*"||tf(c.name)==="num")?"vals":"rows",null)});fl.appendChild(ch)});
+  var all=[{name:"*"},{name:"\u0192"}].concat(COLS);
+  all.filter(function(c){return !q||c.name.toLowerCase().indexOf(q)>=0||(c.name==="\u0192"&&"formula".indexOf(q)>=0)}).forEach(function(c){var ch=pvChip(c.name,"list",0);ch.title="Drag, or double-click to add";ch.addEventListener("dblclick",function(){pvPlace({f:c.name,from:"list"},(c.name==="*"||tf(c.name)==="num")?"vals":"rows",null)});fl.appendChild(ch)});
   /* zones */
   var zs=$("zones");zs.innerHTML="";
   [["rows","Rows"],["cols","Columns"],["vals","Values"]].forEach(function(zz){
     var key=zz[0],zone=h("div",{class:"zone"},[h("h4",{text:zz[1]})]),inner=h("div");
     if(key==="vals"){PV.vals.forEach(function(v,i){var c=pvChip(v.field,"vals",i,{obj:v});
       var as=sel(Object.keys(AGGN).map(function(k){return [k,AGGN[k]]}),v.agg,function(a){v.agg=a;renderPivot()});if(v.field==="*"){as.disabled=true}
-      c.appendChild(as);c.appendChild(h("button",{text:"\u2715",onclick:function(){PV.vals.splice(i,1);renderPivot()}}));inner.appendChild(c)})}
+      if(!isFx(v.agg))c.appendChild(as);c.appendChild(h("button",{text:"\u2715",onclick:function(){PV.vals.splice(i,1);renderPivot()}}));inner.appendChild(c);if(isFx(v.agg)){var mc=measureCtl(v,renderPivot,false);mc.firstChild.style.display="none";inner.appendChild(mc)}})}
     else PV[key].forEach(function(f,i){var c=pvChip(f,key,i);c.appendChild(h("button",{text:"\u2715",onclick:function(){PV[key].splice(i,1);PV.collapsed=new Set();renderPivot()}}));inner.appendChild(c)});
     if(!inner.children.length)inner.appendChild(h("span",{class:"hint",text:"Drop fields here"}));
     zone.appendChild(inner);
@@ -1989,22 +1990,45 @@ renderHelp();
 /* ============ sample data ============ */
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function sampleRows(){
-  var R=rng(2026);function shuf(x){for(var i=x.length-1;i>0;i--){var j=Math.floor(R()*(i+1)),k=x[i];x[i]=x[j];x[j]=k}return x}
-  var APPS=[["APP1001","Core Banking Platform","Retail Tech","India",9.5],["APP1002","Mobile Banking App","Retail Tech","India",6],["APP1003","Internet Banking","Retail Tech","India",5],["APP1004","Retail Lending Origination","Retail Tech","India",4.5],["APP1005","Cards Management","Retail Tech","Singapore",5.5],["APP2001","Corporate Cash Management","Corporate Banking Tech","India",7],["APP2002","Trade Finance Suite","Corporate Banking Tech","Singapore",6.5],["APP2003","Corporate Lending System","Corporate Banking Tech","India",4],["APP3001","Treasury Front Office","Treasury & Markets Tech","Singapore",8],["APP3002","FX Pricing Engine","Treasury & Markets Tech","India",5],["APP3003","Market Risk (VaR)","Treasury & Markets Tech","India",4],["APP4001","Reconciliation Hub","Ops & Control Tech","India",5.5],["APP4002","Regulatory Reporting (RBI)","Ops & Control Tech","India",6],["APP4003","CDR / CMCP Data Mart","Ops & Control Tech","India",3.5],["APP4004","Payments Gateway","Ops & Control Tech","India",8.5],["APP5001","AML Transaction Monitoring","Risk & Compliance Tech","Singapore",6],["APP5002","FATCA / CRS Reporting","Risk & Compliance Tech","India",2.5],["APP6001","Enterprise Data Lake","Data & AI","India",7.5],["APP6002","AI Review Agent Platform","Data & AI","India",3],["APP7001","Identity & Access Mgmt","Infra & Security","India",4.5],["APP7002","SOC / SIEM","Infra & Security","Singapore",5],["APP7003","Private Cloud Platform","Infra & Security","India",9]];
-  var CATS=[{c:"Software Licences",t:"OpEx",w:1,v:["Oracle","Microsoft","SAP","IBM"]},{c:"Cloud & Infrastructure",t:"OpEx",w:1.2,v:["AWS","Microsoft Azure","Google Cloud","Equinix"]},{c:"Managed Services",t:"OpEx",w:1.1,v:["TCS","Infosys","Wipro","Accenture"]},{c:"Manpower & Contractors",t:"OpEx",w:1.6,v:["Internal","Randstad","Cognizant"]},{c:"Hardware",t:"CapEx",w:.7,v:["Dell","HPE","Cisco"]},{c:"Project Development",t:"CapEx",w:1.3,v:["TCS","Infosys","Accenture","Thoughtworks"]}];
-  var out=[];
-  APPS.forEach(function(ap){var ab=(R()-.5)*.2;shuf(CATS.map(function(_,i){return i})).slice(0,4).forEach(function(ci){var cat=CATS[ci],nv=1+(R()<.4?1:0);
-    shuf(cat.v.slice()).slice(0,nv).forEach(function(vendor){var base=ap[4]*cat.w*(.7+R()*.6)/nv*1.2,bias=ab+(R()-.5)*.08;
-      for(var m=1;m<=12;m++){var seas=cat.t==="CapEx"?(m%3===0?1.7:.65):(1+.05*Math.sin(m/12*6.28)),b=base*seas*(.95+R()*.1),a=m<=11?b*(1+bias+(R()-.5)*.14):null;
-        out.push({"Month":new Date(2026,m-1,1),"AppID":ap[0],"AppName":ap[1],"Function":ap[2],"Country":ap[3],"CostCategory":cat.c,"CostType":cat.t,"Vendor":vendor,"Budget":Math.round(b*100)/100,"Actual":a===null?null:Math.round(a*100)/100,"Source File":"Sample data"})}})}) });
-  return out;
+  var R=rng(2026),out=[],ri=function(a,b){return a+Math.floor(R()*(b-a+1))},D=function(m,d){return new Date(2026,m-1,d)};
+  var RET=[["FATCA Annual","Income Tax Dept","Annual","Ops Control"],["CRS Annual","Income Tax Dept","Annual","Ops Control"],["CDR Monthly","RBI","Monthly","Ops Control"],["CRILC Weekly","RBI","Weekly","Finance"],["ALM Statement","RBI","Monthly","Treasury"],["Form A Fortnightly","RBI","Fortnightly","Finance"],["Large Value Txn Report","FIU-IND","Monthly","Compliance"],["Suspicious Txn Report","FIU-IND","Monthly","Compliance"],["Cash Txn Report","FIU-IND","Monthly","Compliance"],["Liquidity Coverage Ratio","RBI","Monthly","Treasury"],["Priority Sector Return","RBI","Quarterly","Finance"],["Forex Exposure Return","RBI","Monthly","Treasury"]];
+  var LATE={"Ops Control":.25,"Finance":.15,"Treasury":.12,"Compliance":.1};
+  RET.forEach(function(r){
+    var due=[],k,m;
+    if(r[2]==="Weekly")for(k=0;k<50;k++)due.push(new Date(2026,0,2+7*k));
+    else if(r[2]==="Fortnightly")for(k=0;k<25;k++)due.push(new Date(2026,0,9+14*k));
+    else if(r[2]==="Monthly")for(m=1;m<=12;m++)due.push(D(m,10));
+    else if(r[2]==="Quarterly")[1,4,7,10].forEach(function(q){due.push(D(q,15))});
+    else due.push(D(5,31));
+    due.forEach(function(d,n){
+      var late=R()<LATE[r[3]],delay=late?ri(1,7):-ri(0,3),rev=R()<(late?.35:.12),pending=r[2]==="Monthly"&&n===due.length-1&&R()<.4;
+      out.push({"Return Name":r[0],"Regulator":r[1],"Frequency":r[2],"Owner Dept":r[3],"Due Date":d,"Submission Date":pending?null:new Date(d.getFullYear(),d.getMonth(),d.getDate()+delay),
+        "Is Revised":!pending&&rev?"Yes":"No","Is Unlocked":!pending&&rev&&R()<.6?"Yes":"No","Nil Filing":R()<.08?"Yes":"No","Review Exceptions":pending?null:ri(0,late?6:3),"Records Reported":pending?null:ri(50,9000),"Source File":"Sample data"})
+    })});
+  return out.sort(function(a,b){return a["Due Date"]-b["Due Date"]});
+}
+var SAMPLE_CALC=[["Delay Days","DAYS([Submission Date],[Due Date])"],["Return Flag",'IF(AND([Delay Days]>0,[Is Revised]="Yes"),"DR",IF([Delay Days]>0,"D",IF([Is Revised]="Yes","R","")))']];
+var SAMPLE_KPIS=[["Returns due","COUNT()","int","none",""],["On-time %","COUNTIF([Delay Days]<=0)/COUNT([Delay Days])","pct","up","95"],["Delayed only (D)",'COUNTIF([Return Flag]="D")',"int","down",""],["Revised only (R)",'COUNTIF([Return Flag]="R")',"int","down",""],["Delayed and revised (DR)",'COUNTIF([Return Flag]="DR")',"int","down",""],["Worst delay (days)","MAX([Delay Days])","int","down",""],["Not yet submitted","COUNTIF(ISBLANK([Submission Date]))","int","down",""]];
+var SMPD=null;
+function loadSample(){
+  var fresh=!DASH.length&&!PENDING,addK=!KPIS.length&&!CALC.length&&!PENDING;
+  if(!CALC.length&&!PENDING)CALC=SAMPLE_CALC.map(function(x){return {name:x[0],formula:x[1],smp:x[1]}});
+  if(addK)KPIS=SAMPLE_KPIS.map(function(x){var k=newKpi(x[0],x[1],x[2],x[3]);k.target=x[4];k.smp=x[1];return k});
+  loadRowsDirect(sampleRows(),"Sample data");
+  if(fresh&&DASH[0]&&FIELD["Return Flag"]){SMPD=DASH[0];Object.assign(SMPD.slots,{cat1:"Regulator",cat2:"Return Flag",measure:{field:"*",agg:"count"},measure2:{field:"Delay Days",agg:"avg"}});SMPD.widgets=SMPD.widgets.filter(function(w){if(w.tpl==="table"&&w.measures)w.measures=w.measures.filter(function(m){return m.field!=="*"});return w.tpl!=="kpivar"});renderDash()}
+}
+function dropSampleCalc(){
+  CALC=CALC.filter(function(c){return !(c.smp&&c.smp===c.formula)});
+  var n=KPIS.length;KPIS=KPIS.filter(function(k){return !(k.smp&&k.smp===k.formula)});
+  if(n&&!KPIS.length)RESUG=true;
+  if(SMPD){if(DASH.indexOf(SMPD)>=0)SMPD.slots={};SMPD=null}
 }
 
 /* ============ wiring ============ */
 $("modeSeg").onclick=function(e){var v=e.target.dataset.v;if(!v)return;MODE=v;[].forEach.call($("modeSeg").children,function(b){b.classList.toggle("on",b.dataset.v===v)});$("dedupWrap").hidden=v!=="append";$("strictWrap").hidden=v!=="append"};
 $("upload").onclick=$("upload2").onclick=function(){$("file").click()};
 $("file").onchange=function(){var fs=this.files;handleFiles(fs);this.value=""};
-$("sample").onclick=$("sample2").onclick=function(){loadRowsDirect(sampleRows(),"Sample data")};
+$("sample").onclick=$("sample2").onclick=loadSample;
 $("addFilter").onclick=function(e){
   var a=e.currentTarget,s=h("input",{type:"search",placeholder:"Search fields",style:"width:100%"}),ol=h("div",{class:"ol"});
   function draw(){ol.innerHTML="";COLS.filter(function(c){return !s.value||c.name.toLowerCase().indexOf(s.value.toLowerCase())>=0}).forEach(function(c){ol.appendChild(h("label",{onclick:function(){closePop();addFilter(c.name)}},[h("span",{text:c.name}),h("span",{class:"c",text:c.type==="num"?"number":c.type})]))})}
