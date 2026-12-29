@@ -1654,7 +1654,7 @@ function renderHelp(){
       return "<tr><td><b>"+esc(TPL[k].n)+"</b></td><td>"+esc(TPL[k].d)+"</td><td class='mut'>"+esc(need||"\u2013")+"</td></tr>"}).join("")+"</tbody></table>"});
   var S=[
    ["start","Quick start",
-    "<ol><li><b>Load data</b> &ndash; click <i>Upload Excel / CSV</i> (or drag the file onto the page). Use <i>Load sample</i> to try it out first.</li>"+
+    "<ol><li><b>Load data</b> &ndash; click <i>Upload Excel / CSV</i> (or drag the file onto the page). Use <i>Load sample</i> to try it out first: made-up regulatory return filings with delayed / revised flags and KPIs already set up. If you already have a layout, it asks before replacing it.</li>"+
     "<li><b>Check the filters</b> bar &ndash; suggested filters are created for columns with few values. Add or remove your own.</li>"+
     "<li>On the <b>Dashboard</b> tab, click <b>+ New dashboard</b> and pick a style (Executive overview, Plan vs actual, Trend explorer &hellip;).</li>"+
     "<li>In the yellow <b>Dashboard fields</b> bar choose the Measure, Compare measure, Categories and Date. Every visual marked &#9670; follows them.</li>"+
@@ -1677,12 +1677,15 @@ function renderHelp(){
     "<li><b>Paste a list of values:</b> open a list filter and choose <i>Paste list&hellip;</i> &ndash; paste one value per line, or a column copied from Excel. Matching ignores case and extra spaces; values that are not in the data are reported.</li>"+
     "<li><b>Switch a value off:</b> applied values appear with a checkbox. Untick to pause it without removing it; click &#10005; to remove it.</li>"+
     "<li>Filters apply to <b>all</b> dashboards, the pivot and the Data tab.</li>"+
+    "<li><b>Reorder:</b> drag a filter by the &#8942;&#8942; grip on its left.</li>"+
     "<li>Clicking a bar, slice, box or bubble in a chart also filters everything by that value. Use <i>Clear selections</i> to undo.</li></ul>"],
    ["dash","Dashboards, fields and comparing",
-    "<ul><li><b>Dashboard styles</b> are ready-made sets of visuals, similar to common Power BI / Tableau pages. After creating one you can add, remove, resize (&#8596;) and reorder (&larr;) visuals freely.</li>"+
+    "<ul><li><b>Dashboard styles</b> are ready-made sets of visuals, similar to common Power BI / Tableau pages. After creating one you can add, remove, resize and reorder visuals freely.</li>"+
+    "<li><b>Move</b> a visual by dragging the &#8942;&#8942; grip beside its title (or use &larr;). <b>Resize</b> it by dragging its bottom-right corner; double-click the corner to reset. &#8596; switches half and full width. Dragging to move needs a mouse.</li>"+
     "<li><b>Dashboard fields</b> (yellow bar): <i>Measure</i> is the main number; <i>Compare measure</i> is a second number (plan, last year, cost &hellip;); <i>Category 1 / 2</i> are the groupings; <i>Date / period</i> plus a grain (Day, Month, Quarter, Year) drives the trends.</li>"+
     "<li>Each dashboard keeps its <b>own</b> field choices, so you can test many combinations side by side.</li>"+
     "<li>&#9881; on a visual lets you pick specific fields for that one visual instead of following the dashboard fields.</li>"+
+    "<li><b>&#402; Formula as a measure:</b> wherever you pick a measure, choose <i>&#402; Formula</i> and type a KPI-style formula, e.g. <code>COUNTIF([Delay Days]&gt;0)/COUNT()*100</code>, or load one from a defined KPI. It is worked out for each bar, row or pivot cell. <i>Heading to show</i> gives it a short name. Percentages do not add up, so avoid them in donut, stacked, waterfall, treemap, funnel and Pareto charts. Not available in scatter and histogram.</li>"+
     "<li><b>Duplicate</b> copies a dashboard including its fields. <b>Compare side by side</b> shows the current dashboard next to another one (choose it in the drop-down). Filters are shared.</li>"+
     "<li><b>Reset fields</b> makes the dashboard pick sensible fields again. Double-click a dashboard name to rename it.</li></ul>"],
    ["visuals","Visual guide",
@@ -1690,7 +1693,9 @@ function renderHelp(){
    ["kpi","Calculated fields & KPIs",
     "<p>Open the <b>Fields &amp; KPIs</b> tab.</p>"+
     "<h4>Calculated fields (row by row)</h4><ul><li>Name it, type a formula, e.g. <code>[Actual Revenue] - [Cost]</code>. Use <i>Insert field</i> to avoid typos.</li>"+
-    "<li>It becomes a normal number column, available in dashboards, pivot and filters.</li>"+
+    "<li>It becomes a normal column, available in dashboards, pivot and filters.</li>"+
+    "<li><b>Text results:</b> a formula can return text, e.g. <code>IF([Delay Days]&gt;0,\"D\",\"\")</code>. The field is then a category you can filter and group by. <code>\"\"</code> means blank.</li>"+
+    "<li><b>Dates:</b> <code>[Submission Date]-[Due Date]</code> or <code>DAYS([Submission Date],[Due Date])</code> gives whole days.</li>"+
     "<li>Functions: IF, AND, OR, NOT, ABS, ROUND, MAX, MIN, YEAR, MONTH, DAYS, ISBLANK. Division by zero gives a blank, not an error.</li></ul>"+
     "<h4>KPIs (one number for the filtered data)</h4><ul><li>Formula example: <code>SUM([Actual Revenue]) / SUM([Target Revenue])</code> with format <i>Percent</i>.</li>"+
     "<li>Fields must sit inside an aggregate: SUM, AVG, COUNT, DISTINCT, MIN, MAX, or the conditional SUMIF, COUNTIF, AVGIF.</li>"+
@@ -1702,6 +1707,9 @@ function renderHelp(){
     "<ul><li>Drag fields into <b>Rows</b>, <b>Columns</b> or <b>Values</b> (or double-click a field). Several fields in Rows create a collapsible hierarchy &ndash; use the &#9656; / &#9662; arrows.</li>"+
     "<li>Each value can be Sum, Average, Count, Min, Max or Distinct count, and can be shown as a % of total, row or column.</li>"+
     "<li>Calculated fields can be used as values. Export the result to Excel or CSV.</li>"+
+    "<li><b>Formula</b> (in the field list) adds a KPI-style formula as a value. A formula that gives text lists what each cell contains, e.g. <code>[Return Flag]</code> shows &ldquo;D &times;2, R&rdquo;.</li>"+
+    "<li><b>On a dashboard:</b> + Add visual &rarr; Tables &rarr; Pivot table.</li>"+
+    "<li><b>Column widths:</b> drag the right edge of a header; double-click it to reset. Headers and row labels stay in view when you scroll.</li>"+
     "<li><b>Row totals</b> (a Grand Total column on the right, needs a field in Columns) and <b>Column totals</b> (a Grand Total row at the bottom) are separate switches.</li>"+
     "<li><b>Heat-map shading</b> colours value cells from low to high (red/blue when values go below zero). Totals are not shaded.</li>"+
     "<li><b>Click any value cell</b> to see the rows behind it (see Drill-through).</li></ul>"],
